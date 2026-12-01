@@ -1,0 +1,24 @@
+{
+  "_comment": "Empreintes de prise de controle de sous-domaine (subdomain takeover). Fichier de donnees embarque, PAS une dependance. 'cname' = fragments attendus dans la cible du CNAME ; 'fingerprint' = texte renvoye par le service quand la ressource n'est PAS reclamee.",
+  "_updated": "2026-12-01",
+  "services": [
+    {"service": "GitHub Pages", "cname": ["github.io"], "fingerprint": ["There isn't a GitHub Pages site here", "For root URLs (like http://example.com/) you must provide an index.html file"]},
+    {"service": "Amazon S3", "cname": ["s3.amazonaws.com", "s3-website", ".s3."], "fingerprint": ["NoSuchBucket", "The specified bucket does not exist"]},
+    {"service": "Heroku", "cname": ["herokuapp.com", "herokudns.com"], "fingerprint": ["No such app", "There's nothing here, yet", "herokucdn.com/error-pages/no-such-app.html"]},
+    {"service": "Shopify", "cname": ["myshopify.com"], "fingerprint": ["Sorry, this shop is currently unavailable", "Only one step left!"]},
+    {"service": "Fastly", "cname": ["fastly.net"], "fingerprint": ["Fastly error: unknown domain"]},
+    {"service": "Zendesk", "cname": ["zendesk.com"], "fingerprint": ["Help Center Closed", "this help center no longer exists"]},
+    {"service": "Tumblr", "cname": ["domains.tumblr.com"], "fingerprint": ["Whatever you were looking for doesn't currently exist at this address", "There's nothing here."]},
+    {"service": "WordPress.com", "cname": ["wordpress.com"], "fingerprint": ["Do you want to register"]},
+    {"service": "Pantheon", "cname": ["pantheonsite.io"], "fingerprint": ["The gods are wise", "404 error unknown site"]},
+    {"service": "Surge.sh", "cname": ["surge.sh"], "fingerprint": ["project not found"]},
+    {"service": "Bitbucket", "cname": ["bitbucket.io"], "fingerprint": ["Repository not found"]},
+    {"service": "Ghost", "cname": ["ghost.io"], "fingerprint": ["The thing you were looking for is no longer here", "domain error"]},
+    {"service": "Help Scout", "cname": ["helpscoutdocs.com"], "fingerprint": ["No settings were found for this company"]},
+    {"service": "Cargo", "cname": ["cargocollective.com"], "fingerprint": ["404 Not Found", "If you're moving your domain away from Cargo"]},
+    {"service": "Netlify", "cname": ["netlify.app", "netlify.com"], "fingerprint": ["Not Found - Request ID", "Not found"]},
+    {"service": "Readthedocs", "cname": ["readthedocs.io"], "fingerprint": ["unknown to Read the Docs"]},
+    {"service": "Azure", "cname": ["azurewebsites.net", "cloudapp.net", "trafficmanager.net", "blob.core.windows.net"], "fingerprint": ["404 Web Site not found"]},
+    {"service": "Unbounce", "cname": ["unbouncepages.com"], "fingerprint": ["The requested URL was not found on this server", "The page you're looking for doesn't exist"]}
+  ]
+}
