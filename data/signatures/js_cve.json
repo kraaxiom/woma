@@ -1,0 +1,75 @@
+{
+  "_comment": "Base de signatures embarquee (style retire.js) pour detecter les bibliotheques front obsoletes. Fichier de donnees maintenu a la main, PAS une dependance. Semantique: une version est vulnerable si version < 'below' (et >= 'atOrAbove' si present).",
+  "_updated": "2026-12-01",
+  "libraries": [
+    {
+      "name": "jquery",
+      "patterns": ["jquery[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "jquery[.\\-]?([0-9]+\\.[0-9]+)", "jQuery\\s+v?([0-9]+\\.[0-9]+\\.[0-9]+)", "jQuery JavaScript Library v([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "3.5.0", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2020-11022", "info": "XSS via manipulation de HTML provenant de sources non fiables (htmlPrefilter)."},
+        {"below": "3.4.0", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2019-11358", "info": "Pollution de prototype via jQuery.extend(true, ...)."},
+        {"below": "1.9.0", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2012-6708", "info": "Selecteur de localisation permettant une XSS."}
+      ]
+    },
+    {
+      "name": "bootstrap",
+      "patterns": ["bootstrap[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "Bootstrap v([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "3.4.1", "atOrAbove": "3.0.0", "severity": "medium", "cve": "CVE-2019-8331", "info": "XSS dans les composants tooltip/popover (data-template)."},
+        {"below": "4.3.1", "atOrAbove": "4.0.0", "severity": "medium", "cve": "CVE-2019-8331", "info": "XSS dans les composants tooltip/popover (data-template)."}
+      ]
+    },
+    {
+      "name": "lodash",
+      "patterns": ["lodash[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "lodash\\s+v?([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "4.17.21", "atOrAbove": "1.0.0", "severity": "high", "cve": "CVE-2021-23337", "info": "Injection de commande via la methode template."},
+        {"below": "4.17.12", "atOrAbove": "1.0.0", "severity": "high", "cve": "CVE-2019-10744", "info": "Pollution de prototype via defaultsDeep."}
+      ]
+    },
+    {
+      "name": "angularjs",
+      "patterns": ["angular[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "AngularJS v([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "1.8.0", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2020-7676", "info": "XSS : angular.element contourne la desinfection."}
+      ]
+    },
+    {
+      "name": "moment",
+      "patterns": ["moment[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "//! moment.js\\s+v?([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "2.29.4", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2022-31129", "info": "Deni de service par expression reguliere (ReDoS) a l'analyse de dates."},
+        {"below": "2.29.2", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2022-24785", "info": "Traversee de chemin lors du chargement de locales."}
+      ]
+    },
+    {
+      "name": "handlebars",
+      "patterns": ["handlebars[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "Handlebars v([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "4.7.7", "atOrAbove": "1.0.0", "severity": "high", "cve": "CVE-2021-23369", "info": "Execution de code a distance via pollution de prototype dans le compilateur."}
+      ]
+    },
+    {
+      "name": "dompurify",
+      "patterns": ["dompurify[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "DOMPurify.version\\s*=\\s*[\"']([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "2.4.0", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2022-39299", "info": "Contournement de la desinfection (mXSS)."}
+      ]
+    },
+    {
+      "name": "vue",
+      "patterns": ["vue[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "Vue.js v([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "2.6.11", "atOrAbove": "2.0.0", "severity": "low", "cve": "CVE-2019-xxxxx", "info": "Versions 2.x anciennes : correctifs de securite cumules, mettre a jour."}
+      ]
+    },
+    {
+      "name": "jquery-ui",
+      "patterns": ["jquery-ui[.\\-]?([0-9]+\\.[0-9]+\\.[0-9]+)", "jQuery UI\\s+-?\\s*v?([0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "vulnerabilities": [
+        {"below": "1.13.0", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2021-41184", "info": "XSS via l'option 'of' de .position()."},
+        {"below": "1.12.0", "atOrAbove": "1.0.0", "severity": "medium", "cve": "CVE-2016-7103", "info": "XSS via l'option closeText des dialogues."}
+      ]
+    }
+  ]
+}
