@@ -3057,6 +3057,50 @@ def api_jwt():
     return jsonify(result)
 
 
+# ====================================================================== #
+#  PHASE 3 — Composants front vulnérables et secrets exposés
+#  Lecture seule. Trafic via le client sécurisé (Tor si actif).
+# ====================================================================== #
+@app.route('/api/front', methods=['POST'])
+async def api_front():
+    """Inventaire des bibliothèques front + CVE connues, source maps exposées,
+    commentaires sensibles. Voir core/front_audit.py."""
+    from core.front_audit import FrontAuditor
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'url requise.'}), 400
+    try:
+        result = await FrontAuditor(config).audit(url)
+    except Exception as e:
+        logger.warning(f"Front : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/secrets', methods=['POST'])
+async def api_secrets():
+    """Recherche de secrets exposés dans les bundles JS (clés API, jetons,
+    endpoints internes), valeurs masquées. Voir core/secret_scanner.py."""
+    from core.secret_scanner import SecretScanner
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'url requise.'}), 400
+    try:
+        result = await SecretScanner(config).scan(url)
+    except Exception as e:
+        logger.warning(f"Secrets : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""

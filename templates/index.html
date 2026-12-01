@@ -1673,6 +1673,14 @@ window.Terminal.prototype.exec = async function(raw){
         await self.apiJwt(input);
         return;
     }
+    if(c === "front" || c === "libs"){
+        await self.apiFront(input);
+        return;
+    }
+    if(c === "secrets" || c === "secret"){
+        await self.apiSecrets(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1869,6 +1877,8 @@ window.Terminal.prototype.showHelp = function(){
         ["  openapi <url>                  Import OpenAPI + audit API ","white"],
         ["  graphql <url>                  Audit GraphQL              ","white"],
         ["  jwt <jeton>                    Analyse JWT (hors ligne)   ","white"],
+        ["  front <url>                    Libs JS obsoletes + .map   ","white"],
+        ["  secrets <url>                  Secrets exposes cote client","white"],
         ["","green"],
         [" FAMILLES :                                                ","cyan",true],
         ["  info-*    Information Gathering (10 tests)               ","white"],
@@ -2954,6 +2964,65 @@ window.Terminal.prototype.apiJwt = async function(input){
         }
     } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
     self.addLine('');
+};
+
+// ===== AUDIT FRONT — BIBLIOTHÈQUES VULNÉRABLES + SOURCE MAPS (kra front) =====
+window.Terminal.prototype.apiFront = async function(input){
+    var self = this;
+    var url = String(input).replace(/^\s*kra\s+(front|libs)\s*/i, '').trim().split(/\s+/)[0];
+    if(!url){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra front &lt;url&gt;</span>');
+        self.addLine('<span class="cgr">Détecte les bibliothèques JS obsolètes (CVE), les source maps et commentaires sensibles.</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> AUDIT FRONT (bibliothèques + fuites)</span>  →  <span class="cc">'+window.esc(url)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Audit front...");
+    try {
+        var res = await fetch('/api/front', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: url})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cw">Scripts : </span><span class="cg">'+res.scripts_found+'</span>' +
+                         '  <span class="cw">téléchargés : </span>'+res.scripts_fetched);
+            if(res.libraries && res.libraries.length)
+                self.addLine('<span class="cw">Bibliothèques : </span><span class="cgr">'+window.esc(res.libraries.join(', '))+'</span>');
+            self.addLine('');
+            self.renderFindings(res.vulnerabilities);
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== AUDIT SECRETS EXPOSÉS CÔTÉ CLIENT (kra secrets) =====
+window.Terminal.prototype.apiSecrets = async function(input){
+    var self = this;
+    var url = String(input).replace(/^\s*kra\s+(secrets|secret)\s*/i, '').trim().split(/\s+/)[0];
+    if(!url){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra secrets &lt;url&gt;</span>');
+        self.addLine('<span class="cgr">Cherche clés API, jetons et endpoints internes dans les bundles JS (valeurs masquées).</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> RECHERCHE DE SECRETS EXPOSÉS</span>  →  <span class="cc">'+window.esc(url)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Recherche de secrets...");
+    try {
+        var res = await fetch('/api/secrets', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: url})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cw">Bundles analysés : </span><span class="cg">'+res.scripts_fetched+'</span>');
+            self.addLine('');
+            self.renderFindings(res.vulnerabilities);
+            if(res.vulnerabilities && res.vulnerabilities.length)
+                self.addLine('<span class="cgr">Les valeurs sont masquées ; vérifiez et révoquez tout secret confirmé.</span>');
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
 };
 
 // ===== VÉRIFICATION / BASCULE D'ANONYMAT =====
