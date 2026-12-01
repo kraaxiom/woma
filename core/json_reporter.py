@@ -23,6 +23,12 @@ from core.reporter import ReportGenerator
 from core.confidence_score import score_finding
 from core.compliance_mapping import map_finding
 
+try:
+    from core.evidence import evidence_for_finding as _evidence_for
+except Exception:  # robustesse : le rapport JSON ne doit jamais échouer pour ça
+    def _evidence_for(_):
+        return None
+
 
 class JSONReportGenerator:
     """Génère un export JSON structuré à partir des mêmes résultats que ReportGenerator."""
@@ -65,6 +71,8 @@ class JSONReportGenerator:
                 'wstg_id': vuln.get('wstg_id', ''),
                 'confidence': score_finding(vuln),
                 'compliance': map_finding(vuln.get('category', ''), lang),
+                # Preuve rejouable (commande curl) quand le finding porte une URL.
+                'evidence_replay': _evidence_for(vuln),
             })
 
         document = {
