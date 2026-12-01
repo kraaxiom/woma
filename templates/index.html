@@ -1693,6 +1693,10 @@ window.Terminal.prototype.exec = async function(raw){
         await self.apiMonitor(input);
         return;
     }
+    if(c === "evidence" || c === "preuve"){
+        await self.apiEvidence(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1894,6 +1898,7 @@ window.Terminal.prototype.showHelp = function(){
         ["  takeover <sous-domaines>       Prise de controle sous-dom.","white"],
         ["  cors <url>                     Mauvaise config CORS/cloud ","white"],
         ["  monitor <cible>                Surveillance de surface    ","white"],
+        ["  evidence <url>                 Preuve HAR + curl rejouable","white"],
         ["","green"],
         [" FAMILLES :                                                ","cyan",true],
         ["  info-*    Information Gathering (10 tests)               ","white"],
@@ -3120,6 +3125,42 @@ window.Terminal.prototype.apiMonitor = async function(input){
         }
     } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
     self.addLine('');
+};
+
+// ===== PREUVE REJOUABLE (kra evidence) =====
+window.Terminal.prototype.apiEvidence = async function(input){
+    var self = this;
+    var toks = String(input).replace(/^\s*kra\s+(evidence|preuve)\s*/i, '').trim().split(/\s+/).filter(Boolean);
+    var url = null, method = 'GET';
+    for(var i=0;i<toks.length;i++){
+        var t = toks[i];
+        if(t.indexOf('--method=') === 0){ method = t.split('=')[1].toUpperCase(); }
+        else if(t === '--method'){ method = (toks[++i]||'GET').toUpperCase(); }
+        else if(t.indexOf('--') !== 0 && !url){ url = t; }
+    }
+    if(!url){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra evidence &lt;url&gt; [--method=GET]</span>');
+        self.addLine('<span class="cgr">Capture la paire requête/réponse (HAR) et génère une commande curl rejouable.</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> PREUVE REJOUABLE</span>  →  <span class="cc">'+window.esc(method)+' '+window.esc(url)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Capture de preuve...");
+    try {
+        var res = await fetch('/api/evidence', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: url, method: method})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cw">Statut HTTP : </span><span class="cg">'+res.status+'</span>');
+            self.addLine('<span class="cw">Commande rejouable :</span>');
+            self.addLine('  <span class="cy">'+window.esc(res.curl||'')+'</span>');
+            var nb = ((res.har||{}).log||{}).entries ? res.har.log.entries.length : 0;
+            self.addLine('<span class="cgr">Preuve HAR générée ('+nb+' entrée). Secrets masqués par défaut.</span>');
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
 };
 
 // ===== VÉRIFICATION / BASCULE D'ANONYMAT =====

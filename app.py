@@ -3168,6 +3168,33 @@ def api_monitor():
         return jsonify({'error': f'Opération impossible : {type(e).__name__}'}), 500
 
 
+# ====================================================================== #
+#  PHASE 5 — Qualité des preuves (HAR + curl rejouable)
+# ====================================================================== #
+@app.route('/api/evidence', methods=['POST'])
+async def api_evidence():
+    """Capture une preuve requête/réponse (HAR) et une commande curl rejouable
+    pour une requête d'audit. Trafic via le client sécurisé. Voir core/evidence.py."""
+    from core.evidence import EvidenceCollector
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url.lower().startswith(('http://', 'https://')):
+        return jsonify({'error': 'url http(s) valide requise.'}), 400
+    method = (data.get('method') or 'GET').upper()
+    headers = data.get('headers') or {}
+    body = data.get('body')
+    mask = data.get('mask', True) is not False
+    try:
+        result = await EvidenceCollector(config).capture(method, url, headers=headers,
+                                                         body=body, mask=mask)
+    except Exception as e:
+        logger.warning(f"Evidence : erreur {type(e).__name__}")
+        return jsonify({'error': f'Capture impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    return jsonify(result)
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""
