@@ -155,6 +155,26 @@ def load_config(config_path: str = None) -> Dict[str, Any]:
             "follow_redirects": True,
             "respect_robots": True
         },
+        # Session d'audit AUTHENTIFIÉ (audit des zones protégées par connexion).
+        # Désactivé par défaut : aucun changement de comportement.
+        # IMPORTANT — anonymat : les cookies/en-têtes d'authentification ne sont
+        # envoyés QU'À l'hôte audité (scope_host) ; jamais à un autre domaine
+        # (ex. redirection vers un tiers), pour ne pas fuiter la session.
+        # La session n'est JAMAIS écrite dans les rapports ni les journaux.
+        "scan_auth": {
+            "enabled": False,
+            # Hôte (ou domaine) de la cible auquel la session s'applique.
+            # Vide = déduit de la cible au lancement du scan.
+            "scope_host": "",
+            # Cookie de session fourni par l'auditeur (chaîne « nom=valeur; nom2=valeur2 »).
+            "cookies": "",
+            # En-têtes d'authentification supplémentaires (ex. {"Authorization": "Bearer ..."}).
+            "headers": {},
+            # True : conserver les cookies renvoyés par la cible (vrai cookie jar)
+            # pour une connexion par formulaire (étape suivante). False : envoyer
+            # seulement le cookie fourni ci-dessus, sans rien mémoriser.
+            "keep_jar": False
+        },
         "server": {
             "user_agent": "random",
             "headers": ""

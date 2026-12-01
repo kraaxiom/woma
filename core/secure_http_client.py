@@ -8,6 +8,7 @@ import random
 import socket
 import ssl
 from typing import Dict, Optional, Tuple, Any
+from urllib.parse import urlparse
 import aiohttp
 from aiohttp_socks import ProxyConnector, ProxyType
 
@@ -34,9 +35,76 @@ class SecureHTTPClient:
         self._real_host_info = self.anonymizer.get_real_info()
         self.proxy_active = False          # True si le trafic sort réellement par un proxy
         self._proxy_endpoint = None        # (type, host, port) résolu
+        self._load_scan_auth()
 
     # Ports Tor courants à sonder automatiquement (service tor / Tor Browser)
     _TOR_PORTS = [9050, 9150]
+
+    # ------------------------------------------------------------------ #
+    #  Session d'audit authentifié (zones protégées par connexion)
+    # ------------------------------------------------------------------ #
+    def _load_scan_auth(self) -> None:
+        """Prépare la session d'audit depuis la config (bloc scan_auth).
+
+        Sécurité/anonymat : les éléments d'authentification (cookie fourni,
+        en-têtes) ne seront envoyés QU'À l'hôte audité (scope_host) — jamais à
+        un autre domaine — et ne sont jamais journalisés ni mis dans un rapport.
+        Désactivé par défaut : comportement anonyme inchangé."""
+        sa = self.config.get('scan_auth', {}) or {}
+        self._auth_enabled = bool(sa.get('enabled', False))
+        self._auth_keep_jar = bool(sa.get('keep_jar', False))
+        self._auth_cookies = (sa.get('cookies', '') or '').strip()
+        hdrs = sa.get('headers', {}) or {}
+        # N'accepte que des en-têtes « nom: valeur » propres (pas d'injection CRLF)
+        self._auth_headers = {
+            str(k): str(v) for k, v in hdrs.items()
+            if k and '\n' not in str(k) and '\r' not in str(k)
+            and '\n' not in str(v) and '\r' not in str(v)
+        }
+        self._auth_scope = self._host_only(sa.get('scope_host', '') or '')
+
+    @staticmethod
+    def _host_only(host: str) -> str:
+        """'exemple.ci:3000' / 'https://exemple.ci/x' → 'exemple.ci' (minuscule)."""
+        host = (host or '').strip().lower()
+        if '://' in host:
+            host = urlparse(host).netloc
+        if '@' in host:
+            host = host.split('@', 1)[1]
+        if host.startswith('['):           # IPv6 littéral
+            return host[1:host.find(']')] if ']' in host else host
+        return host.split(':', 1)[0]
+
+    def set_scan_auth(self, scope_host: str = '', cookies: str = '',
+                      headers: Optional[Dict] = None, keep_jar: bool = False,
+                      enabled: bool = True) -> None:
+        """Définit (ou met à jour) la session d'audit à chaud, puis force la
+        recréation de la session HTTP pour appliquer le bon cookie jar."""
+        self.config.setdefault('scan_auth', {}).update({
+            'enabled': enabled, 'scope_host': scope_host, 'cookies': cookies,
+            'headers': headers or {}, 'keep_jar': keep_jar,
+        })
+        self._load_scan_auth()
+        self.session = None   # sera recréée avec le cookie jar adapté
+
+    def _in_scope(self, url: str) -> bool:
+        """Vrai si l'URL vise l'hôte audité (ou un sous-domaine). Si aucun
+        scope_host n'est défini, on n'injecte rien (prudence : jamais de fuite)."""
+        if not self._auth_scope:
+            return False
+        host = self._host_only(urlparse(url).netloc)
+        return host == self._auth_scope or host.endswith('.' + self._auth_scope)
+
+    def _auth_headers_for(self, url: str) -> Dict[str, str]:
+        """En-têtes d'authentification à ajouter pour CETTE URL (vide si hors scope)."""
+        if not self._auth_enabled or not self._in_scope(url):
+            return {}
+        extra = dict(self._auth_headers)
+        # En mode « jar », les cookies de session viennent du cookie jar (login) ;
+        # on n'ajoute un en-tête Cookie statique qu'en mode sans jar.
+        if self._auth_cookies and not self._auth_keep_jar:
+            extra['Cookie'] = self._auth_cookies
+        return extra
 
     def _resolve_proxy(self):
         """Retourne (ProxyType, host, port, url) depuis la config, ou None.
@@ -142,11 +210,19 @@ class SecureHTTPClient:
                 connect=self.config.get('request', {}).get('timeout', 10),
                 sock_read=self.config.get('request', {}).get('timeout', 10)
             )
+            # Cookie jar : par défaut DummyCookieJar (aucun cookie mémorisé →
+            # anonymat). En audit authentifié avec connexion par formulaire
+            # (keep_jar), on utilise un vrai cookie jar pour conserver la
+            # session renvoyée par la cible (cookies scellés par domaine aiohttp).
+            if self._auth_enabled and self._auth_keep_jar:
+                cookie_jar = aiohttp.CookieJar()
+            else:
+                cookie_jar = aiohttp.DummyCookieJar()
             self.session = aiohttp.ClientSession(
                 connector=connector,
                 headers=headers,
                 timeout=timeout,
-                cookie_jar=aiohttp.DummyCookieJar()
+                cookie_jar=cookie_jar
             )
         return self.session
 
@@ -164,6 +240,8 @@ class SecureHTTPClient:
             headers = self.anonymizer.get_headers()
             if 'headers' in kwargs:
                 headers.update(kwargs['headers'])
+            # Session d'audit authentifié : uniquement vers l'hôte audité
+            headers.update(self._auth_headers_for(url))
             kwargs['headers'] = headers
 
             retries = self.config.get('request', {}).get('retry', 3)
@@ -198,6 +276,7 @@ class SecureHTTPClient:
             headers = self.anonymizer.get_headers()
             if 'headers' in kwargs:
                 headers.update(kwargs.pop('headers'))
+            headers.update(self._auth_headers_for(url))
             kwargs['headers'] = headers
             retries = self.config.get('request', {}).get('retry', 3)
             last_error = None

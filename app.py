@@ -2816,6 +2816,59 @@ def api_anon_toggle():
         return jsonify({'error': str(e)}), 500
 
 
+def _scan_auth_status():
+    """État de la session d'audit, SANS révéler les valeurs secrètes
+    (cookie, jeton) — ni au navigateur, ni dans les journaux."""
+    sa = config.get('scan_auth', {}) or {}
+    return {
+        'enabled': bool(sa.get('enabled', False)),
+        'scope_host': sa.get('scope_host', ''),
+        'has_cookie': bool((sa.get('cookies', '') or '').strip()),
+        'header_names': sorted((sa.get('headers', {}) or {}).keys()),
+        'keep_jar': bool(sa.get('keep_jar', False)),
+    }
+
+
+@app.route('/api/scan-auth', methods=['GET', 'POST', 'DELETE'])
+def api_scan_auth():
+    """Session d'audit authentifié (audit des zones protégées par connexion).
+
+    La session n'est conservée QU'EN MÉMOIRE (jamais écrite dans identity.yaml
+    ni dans les rapports) et expire avec la session WOMA. Les valeurs secrètes
+    ne sont jamais renvoyées. Voir core/secure_http_client.py pour l'application
+    côté client (cookie/en-têtes envoyés uniquement à l'hôte audité)."""
+    global config
+    if request.method == 'GET':
+        return jsonify(_scan_auth_status())
+
+    if request.method == 'DELETE':
+        config['scan_auth'] = {'enabled': False, 'scope_host': '', 'cookies': '',
+                               'headers': {}, 'keep_jar': False}
+        return jsonify({'message': 'Session d\'audit effacée.', **_scan_auth_status()})
+
+    data = request.json or {}
+    scope = (data.get('scope_host') or '').strip()
+    if not scope:
+        return jsonify({'error': 'scope_host requis (hôte de la cible auditée).'}), 400
+    cookies = (data.get('cookies') or '').strip()
+    bearer = (data.get('bearer') or '').strip()
+    headers = data.get('headers') or {}
+    if bearer:
+        headers = {**headers, 'Authorization': f'Bearer {bearer}'}
+    # Refus des valeurs contenant un saut de ligne (anti-injection d'en-tête)
+    for k, v in {**headers, '_cookie': cookies}.items():
+        if '\n' in str(v) or '\r' in str(v):
+            return jsonify({'error': 'Valeur invalide (saut de ligne interdit).'}), 400
+    if not cookies and not headers:
+        return jsonify({'error': 'Fournir un cookie ou un jeton (bearer).'}), 400
+    config['scan_auth'] = {
+        'enabled': True, 'scope_host': scope, 'cookies': cookies,
+        'headers': headers, 'keep_jar': bool(data.get('keep_jar', False)),
+    }
+    logger.info(f"Session d'audit définie pour {scope} (valeurs non journalisées).")
+    return jsonify({'message': f'Session d\'audit activée pour {scope}.', **_scan_auth_status()})
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""
@@ -2824,10 +2877,12 @@ def api_config():
     if request.method == 'GET':
         # Ne jamais renvoyer le hash d'authentification au client, même à un
         # opérateur déjà authentifié (pas de raison de l'exposer côté navigateur).
-        safe_config = {k: v for k, v in config.items() if k != 'auth'}
+        # Idem pour la session d'audit (scan_auth) : secrets masqués.
+        safe_config = {k: v for k, v in config.items() if k not in ('auth', 'scan_auth')}
         if 'auth' in config:
             safe_config['auth'] = {'enabled': config['auth'].get('enabled', True),
                                     'username': config['auth'].get('username', '')}
+        safe_config['scan_auth'] = _scan_auth_status()
         return jsonify(safe_config)
     else:
         try:

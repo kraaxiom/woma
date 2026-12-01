@@ -1653,6 +1653,10 @@ window.Terminal.prototype.exec = async function(raw){
         await self.anonCheck((nonopts[0] || "").toLowerCase());
         return;
     }
+    if(c === "auth"){
+        await self.scanAuth(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1803,6 +1807,10 @@ window.Terminal.prototype.showHelp = function(){
         ["       temporel calibres) - aucune extraction de donnees      ","white"],
         ["  anon                  Vérifier l'anonymat (IP sortie/Tor) ","white"],
         ["  anon off / anon on    Désactiver / réactiver Tor          ","white"],
+        ["  auth <hote> cookie <chaine>   Session d'audit AUTHENTIFIE ","white"],
+        ["  auth <hote> bearer <jeton>    (auditer les zones protegees)","white"],
+        ["       auth / auth clear        Afficher / effacer la session","white"],
+        ["       Cookie/jeton envoye UNIQUEMENT a l'hote audite        ","white"],
         ["  cleanup [--secure --yes]  Effacer vos artefacts locaux    ","white"],
         ["","green"],
         [" EXPLOITATION (usage legal uniquement) :                   ","cyan",true],
@@ -2620,6 +2628,79 @@ window.Terminal.prototype.cleanup = async function(nonopts, opts){
     self.busy = false;
     window.showGlobalProgress(false);
     window.setSBStatus("Pret");
+};
+
+// ===== SESSION D'AUDIT AUTHENTIFIÉ (kra auth) =====
+// Permet d'auditer les zones protégées par connexion. Le cookie/jeton n'est
+// envoyé qu'à l'hôte audité et n'est jamais affiché ni enregistré sur disque.
+window.Terminal.prototype.scanAuth = async function(input){
+    var self = this;
+    // Tout ce qui suit « kra auth »
+    var rest = String(input).replace(/^\s*kra\s+auth\s*/i, '').trim();
+    var sub = (rest.split(/\s+/)[0] || '').toLowerCase();
+
+    function showStatus(st){
+        self.addLine('<span class="cc b">SESSION D\'AUDIT AUTHENTIFIÉ</span>');
+        self.addLine('<span class="cw">État   : </span>' + (st.enabled
+            ? '<span class="cg b">ACTIVE</span>' : '<span class="cgr">inactive</span>'));
+        if(st.enabled){
+            self.addLine('<span class="cw">Cible  : </span><span class="cy">' + window.esc(st.scope_host || '?') + '</span>');
+            self.addLine('<span class="cw">Cookie : </span>' + (st.has_cookie ? '<span class="cg">fourni</span>' : '<span class="cgr">non</span>'));
+            if(st.header_names && st.header_names.length)
+                self.addLine('<span class="cw">En-têtes : </span><span class="cy">' + window.esc(st.header_names.join(', ')) + '</span>');
+        }
+        self.addLine('');
+    }
+
+    try {
+        if(sub === "" || sub === "show" || sub === "status"){
+            var st = await fetch('/api/scan-auth').then(function(r){ return r.json(); });
+            showStatus(st);
+            self.addLine('<span class="cgr">Usage : kra auth &lt;hôte&gt; cookie &lt;chaîne&gt;  |  kra auth &lt;hôte&gt; bearer &lt;jeton&gt;  |  kra auth clear</span>');
+            self.addLine('<span class="cgr">Ex :    kra auth exemple.ci cookie session=abc123</span>');
+            self.addLine('');
+            return;
+        }
+        if(sub === "clear" || sub === "off" || sub === "reset"){
+            var d = await fetch('/api/scan-auth', {method:'DELETE'}).then(function(r){ return r.json(); });
+            self.addLine('<span class="cy">[!] ' + window.esc(d.message || 'Session effacée.') + '</span>');
+            self.addLine('');
+            return;
+        }
+        // kra auth <hôte> cookie|bearer <valeur...>
+        var scope = rest.split(/\s+/)[0];
+        var afterScope = rest.substring(scope.length).trim();
+        var sp = afterScope.indexOf(' ');
+        var mode = (sp < 0 ? afterScope : afterScope.substring(0, sp)).toLowerCase();
+        var value = (sp < 0 ? '' : afterScope.substring(sp + 1).trim());
+        var payload = {scope_host: scope};
+        if(mode === "cookie"){ payload.cookies = value; }
+        else if(mode === "bearer" || mode === "token" || mode === "jwt"){ payload.bearer = value; }
+        else {
+            self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra auth &lt;hôte&gt; cookie &lt;chaîne&gt;  ou  kra auth &lt;hôte&gt; bearer &lt;jeton&gt;</span>');
+            self.addLine('');
+            return;
+        }
+        if(!value){
+            self.addLine('<span class="cr b">[X]</span> <span class="cr">Valeur manquante après « ' + window.esc(mode) + ' ».</span>');
+            self.addLine(''); return;
+        }
+        var res = await fetch('/api/scan-auth', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify(payload)
+        }).then(function(r){ return r.json(); });
+        if(res.error){
+            self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>');
+        } else {
+            self.addLine('<span class="cg b">[OK] ' + window.esc(res.message) + '</span>');
+            self.addLine('<span class="cgr">La session ne sera envoyée qu\'à cet hôte, jamais ailleurs. Lancez vos audits normalement.</span>');
+            self.addLine('<span class="cgr">Astuce : « kra auth clear » pour l\'effacer. Elle n\'est jamais enregistrée sur disque.</span>');
+        }
+        self.addLine('');
+    } catch(e){
+        self.addLine('<span class="cr b">[X] Erreur : ' + window.esc(e.message) + '</span>');
+        self.addLine('');
+    }
 };
 
 // ===== VÉRIFICATION / BASCULE D'ANONYMAT =====
