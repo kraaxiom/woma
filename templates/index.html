@@ -2667,6 +2667,41 @@ window.Terminal.prototype.scanAuth = async function(input){
             self.addLine('');
             return;
         }
+        if(sub === "login"){
+            // kra auth login <url> <user> <pass> [--form] [--user-field=..] [--pass-field=..] [--verify=url] [--token-key=..]
+            var toks = rest.split(/\s+/).slice(1);
+            var flags = toks.filter(function(t){ return t.indexOf('--') === 0; });
+            var pos = toks.filter(function(t){ return t.indexOf('--') !== 0; });
+            function flag(name){ var f = flags.filter(function(x){ return x.indexOf('--'+name+'=')===0; })[0]; return f ? f.split('=').slice(1).join('=') : null; }
+            if(pos.length < 3){
+                self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra auth login &lt;url&gt; &lt;identifiant&gt; &lt;mot de passe&gt; [--form] [--verify=&lt;url&gt;]</span>');
+                self.addLine('<span class="cgr">Ex :    kra auth login https://exemple.ci/rest/user/login moi@exemple.ci monMotDePasse --verify=https://exemple.ci/rest/user/whoami</span>');
+                self.addLine(''); return;
+            }
+            var payload = {
+                login_url: pos[0], user: pos[1], password: pos[2],
+                content_type: (flags.indexOf('--form') >= 0 ? 'form' : 'json')
+            };
+            if(flag('user-field')) payload.user_field = flag('user-field');
+            if(flag('pass-field')) payload.pass_field = flag('pass-field');
+            if(flag('verify')) payload.verify_url = flag('verify');
+            if(flag('token-key')) payload.token_key = flag('token-key');
+            self.addLine('<span class="cgr">Connexion en cours (via le client sécurisé / Tor si actif)...</span>');
+            var lr = await fetch('/api/scan-auth/login', {
+                method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+            }).then(function(r){ return r.json(); });
+            if(lr.ok){
+                self.addLine('<span class="cg b">[OK] ' + window.esc(lr.detail) + '</span>');
+                self.addLine('<span class="cw">Cible  : </span><span class="cy">' + window.esc(lr.scope_host || '?') + '</span>' +
+                             (lr.verified === true ? ' <span class="cg">(session vérifiée)</span>' : ''));
+                self.addLine('<span class="cgr">Session envoyée uniquement à cet hôte. Lancez vos audits. « kra auth clear » pour l\'effacer.</span>');
+            } else {
+                self.addLine('<span class="cr b">[X] ' + window.esc(lr.error || lr.detail || 'Échec de connexion') + '</span>');
+                self.addLine('<span class="cgr">Vérifiez l\'URL de connexion, les identifiants, et si l\'API attend du JSON ou un formulaire (--form).</span>');
+            }
+            self.addLine('');
+            return;
+        }
         // kra auth <hôte> cookie|bearer <valeur...>
         var scope = rest.split(/\s+/)[0];
         var afterScope = rest.substring(scope.length).trim();

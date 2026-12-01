@@ -215,7 +215,10 @@ class SecureHTTPClient:
             # (keep_jar), on utilise un vrai cookie jar pour conserver la
             # session renvoyée par la cible (cookies scellés par domaine aiohttp).
             if self._auth_enabled and self._auth_keep_jar:
-                cookie_jar = aiohttp.CookieJar()
+                # unsafe=True : accepte aussi les cookies des cibles en adresse IP
+                # ou hôte interne (applications d'entreprise auditées). Les cookies
+                # restent scellés par domaine et ne sont envoyés qu'à l'hôte audité.
+                cookie_jar = aiohttp.CookieJar(unsafe=True)
             else:
                 cookie_jar = aiohttp.DummyCookieJar()
             self.session = aiohttp.ClientSession(

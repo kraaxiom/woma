@@ -2869,6 +2869,59 @@ def api_scan_auth():
     return jsonify({'message': f'Session d\'audit activée pour {scope}.', **_scan_auth_status()})
 
 
+@app.route('/api/scan-auth/login', methods=['POST'])
+async def api_scan_auth_login():
+    """Connexion automatique à l'application auditée (formulaire ou API JSON) :
+    WOMA se connecte avec les identifiants fournis (via le client sécurisé, donc
+    Tor si actif), capture la session et la mémorise dans scan_auth. Les
+    identifiants et la session ne sont ni journalisés ni renvoyés."""
+    global config
+    data = request.json or {}
+    login_url = (data.get('login_url') or '').strip()
+    if not login_url or not login_url.lower().startswith(('http://', 'https://')):
+        return jsonify({'error': 'login_url valide requis (http(s)://...).'}), 400
+
+    # Champs : soit un dict explicite, soit user/password + noms de champs
+    fields = data.get('fields')
+    if not isinstance(fields, dict) or not fields:
+        user = data.get('user', '')
+        password = data.get('password', '')
+        if not user or not password:
+            return jsonify({'error': 'Fournir « fields », ou « user » et « password ».'}), 400
+        fields = {data.get('user_field', 'email'): user,
+                  data.get('pass_field', 'password'): password}
+
+    content_type = (data.get('content_type') or 'json').lower()
+    if content_type not in ('json', 'form'):
+        content_type = 'json'
+
+    from core.auth_session import FormLogin
+    try:
+        result = await FormLogin(config).login(
+            login_url, fields, content_type=content_type,
+            method=(data.get('method') or 'POST'),
+            token_key=data.get('token_key'),
+            success_contains=data.get('success_contains'),
+            verify_url=data.get('verify_url'))
+    except Exception as e:
+        logger.warning(f"Connexion d'audit : erreur {type(e).__name__}")
+        return jsonify({'error': f'Connexion impossible : {type(e).__name__}'}), 502
+
+    if not result.get('ok'):
+        return jsonify({'ok': False, 'detail': result.get('detail', 'Échec de connexion'),
+                        'status': result.get('status')}), 200
+
+    headers = {}
+    if result.get('bearer'):
+        headers['Authorization'] = f"Bearer {result['bearer']}"
+    config['scan_auth'] = {
+        'enabled': True, 'scope_host': result['scope_host'],
+        'cookies': result.get('cookies', ''), 'headers': headers, 'keep_jar': False,
+    }
+    return jsonify({'ok': True, 'detail': 'Connexion réussie, session mémorisée.',
+                    'verified': result.get('verified'), **_scan_auth_status()})
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""
