@@ -2922,6 +2922,51 @@ async def api_scan_auth_login():
                     'verified': result.get('verified'), **_scan_auth_status()})
 
 
+@app.route('/api/scan-auth/check', methods=['POST'])
+async def api_scan_auth_check():
+    """Vérifie que la session d'audit fonctionne : récupère une URL protégée
+    AVEC puis SANS la session et compare. Si les deux réponses diffèrent (ex. 200
+    contre 401/redirection vers la connexion), la session est bien active."""
+    global config
+    import copy as _copy
+    from core.secure_http_client import SecureHTTPClient
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url.lower().startswith(('http://', 'https://')):
+        return jsonify({'error': 'url valide requise (http(s)://...).'}), 400
+    if not config.get('scan_auth', {}).get('enabled'):
+        return jsonify({'error': 'Aucune session d\'audit active (voir kra auth).'}), 400
+
+    async def _status(cfg):
+        cli = SecureHTTPClient(cfg)
+        try:
+            body, st, _ = await cli.get(url)
+            return st, body
+        finally:
+            await cli.close()
+
+    try:
+        with_cfg = config
+        without_cfg = _copy.deepcopy(config)
+        without_cfg['scan_auth'] = {'enabled': False}
+        st_auth, body_auth = await _status(with_cfg)
+        st_anon, _ = await _status(without_cfg)
+    except Exception as e:
+        return jsonify({'error': f'Requête impossible : {type(e).__name__}'}), 502
+
+    # Indice de « page de connexion » : signe que la session n'est PAS prise en compte
+    looks_login = any(w in body_auth.lower() for w in ('login', 'se connecter', 'sign in', 'connexion')) \
+        and st_auth in (200, 401, 403)
+    authenticated = (st_auth != st_anon) and (200 <= st_auth < 400) and not (st_anon == st_auth)
+    return jsonify({
+        'authenticated': bool(authenticated),
+        'status_with_session': st_auth,
+        'status_without_session': st_anon,
+        'warning_login_page': bool(looks_login and authenticated is False),
+        'scope_host': config.get('scan_auth', {}).get('scope_host', ''),
+    })
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""

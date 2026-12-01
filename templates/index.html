@@ -2702,6 +2702,24 @@ window.Terminal.prototype.scanAuth = async function(input){
             self.addLine('');
             return;
         }
+        if(sub === "check" || sub === "test" || sub === "verify"){
+            var curl = rest.split(/\s+/)[1];
+            if(!curl){
+                self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra auth check &lt;url-protégée&gt;</span>');
+                self.addLine(''); return;
+            }
+            var cr = await fetch('/api/scan-auth/check', {
+                method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: curl})
+            }).then(function(r){ return r.json(); });
+            if(cr.error){ self.addLine('<span class="cr b">[X] ' + window.esc(cr.error) + '</span>'); self.addLine(''); return; }
+            if(cr.authenticated){
+                self.addLine('<span class="cg b">[OK] Session ACTIVE</span> <span class="cgr">(avec session : ' + cr.status_with_session + ', sans session : ' + cr.status_without_session + ')</span>');
+            } else {
+                self.addLine('<span class="cy b">[!] Session NON confirmée</span> <span class="cgr">(avec : ' + cr.status_with_session + ', sans : ' + cr.status_without_session + ')</span>');
+                if(cr.warning_login_page) self.addLine('<span class="cgr">   La réponse ressemble à une page de connexion : la session a peut-être expiré.</span>');
+            }
+            self.addLine(''); return;
+        }
         // kra auth <hôte> cookie|bearer <valeur...>
         var scope = rest.split(/\s+/)[0];
         var afterScope = rest.substring(scope.length).trim();
