@@ -1657,6 +1657,10 @@ window.Terminal.prototype.exec = async function(raw){
         await self.scanAuth(input);
         return;
     }
+    if(c === "idor" || c === "bola"){
+        await self.idorScan(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1810,7 +1814,11 @@ window.Terminal.prototype.showHelp = function(){
         ["  auth <hote> cookie <chaine>   Session d'audit AUTHENTIFIE ","white"],
         ["  auth <hote> bearer <jeton>    (auditer les zones protegees)","white"],
         ["       auth / auth clear        Afficher / effacer la session","white"],
+        ["       auth login <url> <user> <pass>  Connexion automatique  ","white"],
+        ["       auth check <url>         Verifier que la session marche","white"],
         ["       Cookie/jeton envoye UNIQUEMENT a l'hote audite        ","white"],
+        ["  idor <url-{id}> --own=<id> --others=<id,id>  Test IDOR/BOLA ","white"],
+        ["       (acces aux objets d'un autre compte) - session requise ","white"],
         ["  cleanup [--secure --yes]  Effacer vos artefacts locaux    ","white"],
         ["","green"],
         [" EXPLOITATION (usage legal uniquement) :                   ","cyan",true],
@@ -2748,6 +2756,58 @@ window.Terminal.prototype.scanAuth = async function(input){
             self.addLine('<span class="cg b">[OK] ' + window.esc(res.message) + '</span>');
             self.addLine('<span class="cgr">La session ne sera envoyée qu\'à cet hôte, jamais ailleurs. Lancez vos audits normalement.</span>');
             self.addLine('<span class="cgr">Astuce : « kra auth clear » pour l\'effacer. Elle n\'est jamais enregistrée sur disque.</span>');
+        }
+        self.addLine('');
+    } catch(e){
+        self.addLine('<span class="cr b">[X] Erreur : ' + window.esc(e.message) + '</span>');
+        self.addLine('');
+    }
+};
+
+// ===== DÉTECTION IDOR / BOLA (kra idor) =====
+// Teste si un compte peut accéder aux objets d'un autre en changeant un id.
+// Nécessite une session d'audit active (kra auth). Lecture seule.
+window.Terminal.prototype.idorScan = async function(input){
+    var self = this;
+    var toks = String(input).replace(/^\s*kra\s+idor\s*/i, '').trim().split(/\s+/);
+    // Extraire --own et --others (formes « --own=1 » ou « --own 1 »)
+    var url = null, own = null, others = null;
+    for(var i=0;i<toks.length;i++){
+        var t = toks[i];
+        if(t.indexOf('--own=') === 0){ own = t.split('=')[1]; }
+        else if(t === '--own'){ own = toks[++i]; }
+        else if(t.indexOf('--others=') === 0){ others = t.split('=')[1]; }
+        else if(t === '--others'){ others = toks[++i]; }
+        else if(t.indexOf('--') !== 0 && !url){ url = t; }
+    }
+    if(!url || !own || !others){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra idor &lt;url-avec-{id}&gt; --own=&lt;mon-id&gt; --others=&lt;id1,id2&gt;</span>');
+        self.addLine('<span class="cgr">Ex :    kra idor https://exemple.ci/api/users/{id}/profile --own=42 --others=43,44</span>');
+        self.addLine('<span class="cgr">Prérequis : une session active (kra auth login ...). Lecture seule.</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> TEST IDOR / BOLA</span>  →  <span class="cc">' + window.esc(url) + '</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    try {
+        var res = await fetch('/api/idor', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({url: url, own_id: own, other_ids: others})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); self.addLine(''); return; }
+        var vs = res.vulnerabilities || [];
+        if(!vs.length){
+            self.addLine('<span class="cg b">[OK] Aucune faille d\'accès détectée</span> <span class="cgr">(' + (res.tested||0) + ' id testés).</span>');
+            if(res.notes && res.notes.length) res.notes.forEach(function(n){ self.addLine('<span class="cgr">   ' + window.esc(n) + '</span>'); });
+        } else {
+            self.addLine('<span class="cr b">[!] ' + vs.length + ' faille(s) d\'accès détectée(s) :</span>');
+            vs.forEach(function(v){
+                var col = v.severity === 'high' ? 'cr' : (v.severity === 'medium' ? 'cy' : 'cw');
+                self.addLine('  <span class="'+col+' b">['+String(v.severity).toUpperCase()+']</span> <span class="cw">'+window.esc(v.name)+'</span>');
+                self.addLine('     <span class="cgr">'+window.esc(v.evidence||'')+'</span>');
+                self.addLine('     <span class="cgr">Correctif : '+window.esc(v.solution||'')+'</span>');
+                self.addLine('     <span class="cm">Confiance : '+(v.confidence!=null?Math.round(v.confidence*100)+'%':'-')+'</span>');
+            });
         }
         self.addLine('');
     } catch(e){

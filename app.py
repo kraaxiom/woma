@@ -2967,6 +2967,33 @@ async def api_scan_auth_check():
     })
 
 
+@app.route('/api/idor', methods=['POST'])
+async def api_idor():
+    """Détection IDOR / BOLA inter-comptes (OWASP API1). Nécessite une session
+    d'audit active (kra auth). Lecture seule. Voir core/idor_scanner.py."""
+    global config
+    from core.idor_scanner import IDORScanner
+    data = request.json or {}
+    url_template = (data.get('url') or '').strip()
+    own_id = str(data.get('own_id', '')).strip()
+    others = data.get('other_ids') or []
+    if isinstance(others, str):
+        others = [x.strip() for x in others.split(',') if x.strip()]
+    if not url_template or not own_id or not others:
+        return jsonify({'error': 'Fournir url (avec {id}), own_id et other_ids.'}), 400
+    if not url_template.lower().startswith(('http://', 'https://')):
+        return jsonify({'error': 'URL http(s) valide requise.'}), 400
+    try:
+        result = await IDORScanner(config).scan(url_template, own_id, [str(o) for o in others])
+    except Exception as e:
+        logger.warning(f"IDOR : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""
