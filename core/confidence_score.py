@@ -39,18 +39,39 @@ _CONFIRMED = {
     'sudo_nopasswd', 'suid', 'sgid', 'world_writable',
     'accessible', 'protected', 'dotfile_exposed',
     'ip_abuse_contact', 'ip_blocklisted', 'ip_tor_exit',
+    # --- Audit avancé : preuve directe observée en ligne ou hors ligne ---
+    'idor',                    # accès réel à l'objet d'autrui vérifié (avec/sans session)
+    'api_missing_auth',        # 2xx réel sans session, hors marqueur d'échec d'auth
+    'graphql_introspection',   # introspection __schema réellement renvoyée
+    'jwt_alg_none',            # en-tête alg=none lu directement
+    'jwt_weak_secret',         # signature re-validée hors ligne avec un secret trivial
+    'jwt_alg_confusion',       # signature HS valide avec la clé publique
+    'exposed_source_map',      # fichier .map réellement servi (sources/mappings)
+    'exposed_secret',          # secret à préfixe connu réellement présent
+    'subdomain_takeover',      # empreinte « non réclamé » réellement renvoyée
+    'cors_misconfig',          # en-tête CORS réellement observé
+    'cloud_exposure',          # listing de bucket réellement renvoyé
 }
 
 _PROBABLE = {
     # Signal fort mais indirect (version -> CVE, existence via empreinte de référence)
     'known_cve', 'outdated_version', 'momo_endpoint_discovered', 'hostinger_hosting_hint',
     'info_disclosure',
+    # --- Audit avancé : signal fort mais indirect ---
+    'outdated_js_library',      # version front -> CVE publique (correctif non vérifié)
+    'graphql_sensitive_fields', # nom de champ sensible (accès réel non prouvé)
+    'graphql_no_depth_limit',   # une requête passe (pas de preuve de DoS réel)
+    'jwt_no_expiration',        # exp absent (impact selon usage réel du jeton)
+    'exposed_secret_generic',   # forte entropie (vrai secret non confirmé)
+    'sensitive_comment', 'internal_endpoint',
+    'broken_access_control', 'api_bola_candidate',
 }
 
 _HEURISTIC = {
     # Constats de repli "rien trouvé" — traçabilité, pas une preuve de vulnérabilité
     'momo_none_found', 'cms_none_found', 'auth_methods_unknown', 'skipped', 'dotfile_none_found',
     'cdn_generic_proxy', 'cdn_none_found', 'cdn_domain_unresolvable',
+    'jwt_expired',              # contexte (jeton expiré), pas une faille en soi
 }
 
 _LABELS = {

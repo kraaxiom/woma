@@ -214,6 +214,8 @@ class PDFReportGenerator:
         compliance = map_finding(v.get('category', ''), lang)
         if compliance:
             comp_bits = []
+            if compliance.get('asvs'):
+                comp_bits.append(f"OWASP ASVS: {compliance['asvs']}")
             if compliance.get('iso27001'):
                 comp_bits.append(f"ISO 27001: {compliance['iso27001']}")
             if compliance.get('pci_dss'):

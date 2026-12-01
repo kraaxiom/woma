@@ -797,6 +797,8 @@ class ReportGenerator(LoggerMixin):
         if not mapping:
             return ''
         lines = ''
+        if mapping.get('asvs'):
+            lines += f"<li><strong>OWASP ASVS :</strong> {html_lib.escape(mapping['asvs'])}</li>"
         if mapping.get('iso27001'):
             lines += f"<li><strong>ISO 27001 :</strong> {html_lib.escape(mapping['iso27001'])}</li>"
         if mapping.get('pci_dss'):

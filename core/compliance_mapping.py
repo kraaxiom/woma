@@ -27,46 +27,57 @@ _THEMES: Dict[str, Dict[str, Dict[str, str]]] = {
     'auth': {
         'iso27001': {'fr': "A.8.5 — Authentification sécurisée", 'en': "A.8.5 — Secure authentication"},
         'pci_dss': {'fr': "8.3 — Authentification forte", 'en': "8.3 — Strong authentication"},
+        'asvs': {'fr': "V2 — Authentification", 'en': "V2 — Authentication"},
     },
     'unique_id': {
         'iso27001': {'fr': "A.8.5 — Authentification sécurisée", 'en': "A.8.5 — Secure authentication"},
         'pci_dss': {'fr': "8.2 — Identification unique", 'en': "8.2 — Unique identification"},
+        'asvs': {'fr': "V2 — Authentification", 'en': "V2 — Authentication"},
     },
     'privileged_access': {
         'iso27001': {'fr': "A.8.2 — Droits d'accès privilégiés", 'en': "A.8.2 — Privileged access rights"},
         'pci_dss': {'fr': "7.2 — Restriction des accès", 'en': "7.2 — Access restriction"},
+        'asvs': {'fr': "V4 — Contrôle d'accès", 'en': "V4 — Access Control"},
     },
     'crypto': {
         'iso27001': {'fr': "A.8.24 — Cryptographie", 'en': "A.8.24 — Use of cryptography"},
         'pci_dss': {'fr': "4.2 — Chiffrement des transmissions", 'en': "4.2 — Encryption of transmissions"},
+        'asvs': {'fr': "V6 / V9 — Cryptographie et communications", 'en': "V6 / V9 — Cryptography and communications"},
     },
     'network': {
         'iso27001': {'fr': "A.8.20 — Sécurité des réseaux", 'en': "A.8.20 — Network security"},
         'pci_dss': {'fr': "1.3 — Restriction des flux réseau", 'en': "1.3 — Network flow restriction"},
+        'asvs': {'fr': "V1 / V14 — Architecture et configuration", 'en': "V1 / V14 — Architecture and configuration"},
     },
     'hardening': {
         'iso27001': {'fr': "A.8.9 — Gestion des configurations", 'en': "A.8.9 — Configuration management"},
         'pci_dss': {'fr': "2.2 — Durcissement des configurations", 'en': "2.2 — Configuration hardening"},
+        'asvs': {'fr': "V14 — Configuration", 'en': "V14 — Configuration"},
     },
     'data_leak': {
         'iso27001': {'fr': "A.8.12 — Prévention de la fuite de données", 'en': "A.8.12 — Data leakage prevention"},
         'pci_dss': {'fr': "3.2 — Protection des données stockées", 'en': "3.2 — Protection of stored data"},
+        'asvs': {'fr': "V8 — Protection des données", 'en': "V8 — Data Protection"},
     },
     'vuln_mgmt': {
         'iso27001': {'fr': "A.8.8 — Gestion des vulnérabilités techniques", 'en': "A.8.8 — Management of technical vulnerabilities"},
         'pci_dss': {'fr': "6.3 — Correctifs de sécurité", 'en': "6.3 — Security patches"},
+        'asvs': {'fr': "V14.2 — Gestion des dépendances", 'en': "V14.2 — Dependency management"},
     },
     'secure_coding': {
         'iso27001': {'fr': "A.8.28 — Codage sécurisé", 'en': "A.8.28 — Secure coding"},
         'pci_dss': {'fr': "6.2 — Développement sécurisé", 'en': "6.2 — Secure development"},
+        'asvs': {'fr': "V5 — Validation, désinfection et encodage", 'en': "V5 — Validation, sanitization and encoding"},
     },
     'app_security': {
         'iso27001': {'fr': "A.8.26 — Exigences de sécurité applicative", 'en': "A.8.26 — Application security requirements"},
         'pci_dss': {'fr': "6.2 — Développement sécurisé", 'en': "6.2 — Secure development"},
+        'asvs': {'fr': "V13 — API et services web", 'en': "V13 — API and Web Service"},
     },
     'vendor': {
         'iso27001': {'fr': "A.5.19 — Sécurité dans les relations fournisseurs", 'en': "A.5.19 — Information security in supplier relationships"},
         'pci_dss': None,
+        'asvs': {'fr': "V1 — Composition logicielle (SCA)", 'en': "V1 — Software composition (SCA)"},
     },
 }
 
@@ -111,6 +122,32 @@ _CATEGORY_THEME: Dict[str, str] = {
     'momo_endpoint_discovered': 'app_security',
     'momo_data_leak': 'data_leak',
     'hostinger_hosting_hint': 'vendor',
+    # --- Audit avancé (phases 1 à 4) ---
+    # Accès / autorisation
+    'idor': 'privileged_access',
+    'broken_access_control': 'privileged_access',
+    'api_bola_candidate': 'privileged_access',
+    # API modernes
+    'api_missing_auth': 'auth',
+    'graphql_introspection': 'data_leak',
+    'graphql_sensitive_fields': 'data_leak',
+    'graphql_no_depth_limit': 'app_security',
+    # JWT
+    'jwt_alg_none': 'auth',
+    'jwt_weak_secret': 'crypto',
+    'jwt_alg_confusion': 'crypto',
+    'jwt_no_expiration': 'auth',
+    # Front vulnérable / secrets
+    'outdated_js_library': 'vuln_mgmt',
+    'exposed_source_map': 'data_leak',
+    'sensitive_comment': 'data_leak',
+    'exposed_secret': 'data_leak',
+    'exposed_secret_generic': 'data_leak',
+    'internal_endpoint': 'data_leak',
+    # Reconnaissance avancée
+    'subdomain_takeover': 'app_security',
+    'cors_misconfig': 'secure_coding',
+    'cloud_exposure': 'network',
 }
 
 _UEMOA_NOTE = {
@@ -137,6 +174,8 @@ def map_finding(category: str, lang: str = 'fr') -> Optional[Dict[str, str]]:
     if not theme:
         return None
     result = {}
+    if theme.get('asvs'):
+        result['asvs'] = theme['asvs'][lang]
     if theme.get('iso27001'):
         result['iso27001'] = theme['iso27001'][lang]
     if theme.get('pci_dss'):
