@@ -3101,6 +3101,73 @@ async def api_secrets():
     return jsonify(result)
 
 
+# ====================================================================== #
+#  PHASE 4 — Reconnaissance avancée (takeover, CORS/cloud, surveillance)
+# ====================================================================== #
+@app.route('/api/takeover', methods=['POST'])
+async def api_takeover():
+    """Détection de prise de contrôle de sous-domaine (CNAME orphelins vers des
+    services non réclamés). Voir core/takeover_scanner.py."""
+    from core.takeover_scanner import TakeoverScanner
+    data = request.json or {}
+    subs = data.get('subdomains') or []
+    if isinstance(subs, str):
+        subs = [x.strip() for x in re.split(r'[,\s]+', subs) if x.strip()]
+    if not subs:
+        return jsonify({'error': 'Fournir « subdomains » (liste ou séparés par des virgules).'}), 400
+    try:
+        result = await TakeoverScanner(config).scan([str(s) for s in subs])
+    except Exception as e:
+        logger.warning(f"Takeover : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/cors', methods=['POST'])
+async def api_cors():
+    """Audit CORS (origine reflétée, credentials, origine null, regex faible) et
+    exposition cloud (listing de bucket). Voir core/cors_cloud_audit.py."""
+    from core.cors_cloud_audit import CorsCloudAuditor
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'url requise.'}), 400
+    try:
+        result = await CorsCloudAuditor(config).audit(url)
+    except Exception as e:
+        logger.warning(f"CORS : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/monitor', methods=['POST'])
+def api_monitor():
+    """Surveillance de surface : enregistre un instantané (action=snapshot) ou
+    compare les deux derniers et renvoie les alertes (action=diff).
+    Voir core/surface_monitor.py."""
+    from core.surface_monitor import SurfaceMonitor
+    data = request.json or {}
+    target = (data.get('target') or '').strip()
+    action = (data.get('action') or 'diff').lower()
+    if not target:
+        return jsonify({'error': 'target requis.'}), 400
+    try:
+        mon = SurfaceMonitor(config)
+        if action == 'snapshot':
+            surface = data.get('surface') or {}
+            path = mon.snapshot(target, surface)
+            return jsonify({'message': 'Instantané de surface enregistré.',
+                            'snapshots_count': len(mon.list_snapshots(target))})
+        return jsonify(mon.diff_latest(target))
+    except Exception as e:
+        logger.warning(f"Monitor : erreur {type(e).__name__}")
+        return jsonify({'error': f'Opération impossible : {type(e).__name__}'}), 500
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""

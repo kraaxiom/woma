@@ -1681,6 +1681,18 @@ window.Terminal.prototype.exec = async function(raw){
         await self.apiSecrets(input);
         return;
     }
+    if(c === "takeover"){
+        await self.apiTakeover(input);
+        return;
+    }
+    if(c === "cors"){
+        await self.apiCors(input);
+        return;
+    }
+    if(c === "monitor" || c === "surface"){
+        await self.apiMonitor(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1879,6 +1891,9 @@ window.Terminal.prototype.showHelp = function(){
         ["  jwt <jeton>                    Analyse JWT (hors ligne)   ","white"],
         ["  front <url>                    Libs JS obsoletes + .map   ","white"],
         ["  secrets <url>                  Secrets exposes cote client","white"],
+        ["  takeover <sous-domaines>       Prise de controle sous-dom.","white"],
+        ["  cors <url>                     Mauvaise config CORS/cloud ","white"],
+        ["  monitor <cible>                Surveillance de surface    ","white"],
         ["","green"],
         [" FAMILLES :                                                ","cyan",true],
         ["  info-*    Information Gathering (10 tests)               ","white"],
@@ -3023,6 +3038,88 @@ window.Terminal.prototype.apiSecrets = async function(input){
         }
     } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
     self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== PRISE DE CONTRÔLE DE SOUS-DOMAINE (kra takeover) =====
+window.Terminal.prototype.apiTakeover = async function(input){
+    var self = this;
+    var rest = String(input).replace(/^\s*kra\s+takeover\s*/i, '').trim();
+    if(!rest){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra takeover &lt;sous-domaine1,sous-domaine2,...&gt;</span>');
+        self.addLine('<span class="cgr">Ex :    kra takeover blog.exemple.ci,shop.exemple.ci</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> PRISE DE CONTRÔLE DE SOUS-DOMAINE</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Analyse takeover...");
+    try {
+        var res = await fetch('/api/takeover', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({subdomains: rest})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cw">Sous-domaines vérifiés : </span><span class="cg">'+res.checked+'</span>');
+            self.addLine('');
+            self.renderFindings(res.vulnerabilities);
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== AUDIT CORS / EXPOSITION CLOUD (kra cors) =====
+window.Terminal.prototype.apiCors = async function(input){
+    var self = this;
+    var url = String(input).replace(/^\s*kra\s+cors\s*/i, '').trim().split(/\s+/)[0];
+    if(!url){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra cors &lt;url&gt;</span>');
+        self.addLine('<span class="cgr">Teste les mauvaises configurations CORS et l\'exposition de buckets.</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> AUDIT CORS / EXPOSITION CLOUD</span>  →  <span class="cc">'+window.esc(url)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Audit CORS...");
+    try {
+        var res = await fetch('/api/cors', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: url})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else { self.renderFindings(res.vulnerabilities); }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== SURVEILLANCE DE SURFACE (kra monitor) =====
+window.Terminal.prototype.apiMonitor = async function(input){
+    var self = this;
+    var target = String(input).replace(/^\s*kra\s+(monitor|surface)\s*/i, '').trim().split(/\s+/)[0];
+    if(!target){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra monitor &lt;cible&gt;</span>');
+        self.addLine('<span class="cgr">Compare les deux derniers instantanés de surface et affiche les alertes.</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> SURVEILLANCE DE SURFACE</span>  →  <span class="cc">'+window.esc(target)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    try {
+        var res = await fetch('/api/monitor', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({target: target, action: 'diff'})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); self.addLine(''); return; }
+        if(res.reason) self.addLine('<span class="cgr">'+window.esc(res.reason)+'</span>');
+        var alerts = res.alerts || [];
+        if(!alerts.length){
+            self.addLine('<span class="cg b">[OK] Aucune alerte de surface.</span>');
+        } else {
+            self.addLine('<span class="cy b">[!] '+alerts.length+' alerte(s) :</span>');
+            alerts.forEach(function(a){
+                var col = a.severity === 'high' ? 'cr' : (a.severity === 'medium' ? 'cy' : 'cgr');
+                self.addLine('  <span class="'+col+' b">['+String(a.severity||'info').toUpperCase()+']</span> <span class="cw">'+window.esc(a.message)+'</span>');
+            });
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine('');
 };
 
 // ===== VÉRIFICATION / BASCULE D'ANONYMAT =====
