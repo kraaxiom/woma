@@ -1,0 +1,16 @@
+# Common Security Headers to Check
+Strict-Transport-Security
+Content-Security-Policy
+X-Content-Type-Options
+X-Frame-Options
+X-XSS-Protection
+Referrer-Policy
+Permissions-Policy
+Feature-Policy
+X-Powered-By
+Server
+X-Generator
+X-Drupal-Cache
+X-WordPress-Loaded
+X-AspNet-Version
+X-AspNetMvc-Version

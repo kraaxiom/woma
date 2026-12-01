@@ -1,0 +1,35 @@
+services:
+  woma:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      # Voir README.md et .env.example pour la liste complète.
+      # Sans compte défini ici, WOMA affiche au 1er démarrage un lien de
+      # configuration initiale à usage unique (`docker compose logs woma`)
+      # pour créer le compte. WOMA_ADMIN_PASSWORD est ignoré s'il est faible
+      # (12 caractères min., minuscule, majuscule, chiffre, caractère spécial).
+      WOMA_ADMIN_USER: ""
+      WOMA_ADMIN_PASSWORD: ""
+      WOMA_DEBUG: "false"
+      # Pointe vers le sidecar Tor ci-dessous (nom de service Docker "tor",
+      # pas 127.0.0.1 qui désignerait le conteneur woma lui-même).
+      WOMA_PROXY_SOCKS: "socks5://tor:9050"
+    volumes:
+      # Tout ce qui doit survivre à un `docker compose down`/rebuild d'image :
+      # identifiants (hash), clé de signature Ed25519, programmations
+      # récurrentes (kra schedule), rapports et historique d'audits (kra diff).
+      - ./config:/app/config
+      - ./output:/app/output
+    depends_on:
+      - tor
+    restart: unless-stopped
+
+  # Sidecar Tor — WOMA anonymise par défaut (proxy.fail_closed=true : un
+  # scan est BLOQUÉ si ce proxy est injoignable plutôt que de fuiter l'IP
+  # réelle en silence). Pointer config/network.yaml ou identity.yaml sur
+  # proxy.socks: "socks5://tor:9050" (nom du service Docker, pas 127.0.0.1)
+  # pour que WOMA à l'intérieur du conteneur atteigne ce sidecar.
+  tor:
+    image: dperson/torproxy:latest
+    restart: unless-stopped

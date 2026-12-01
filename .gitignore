@@ -1,0 +1,82 @@
+# .gitignore — WOMA (dépôt public)
+# Règle : AUCUNE donnée propre à une installation, aucun secret, aucun résultat d'audit.
+
+# ── Secrets et données locales — ne JAMAIS publier ─────────────────────────────
+.env
+.env.*
+!.env.example
+kra.txt
+github.txt
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+**/secrets/
+config/identity.yaml
+config/identity.yaml.backup
+config/network.yaml
+config/schedules.json
+config/signing_key/
+config/api_keys.json
+*.local
+
+# ── Résultats d'audit (rapports, historique, cartographies, OSINT de cibles) ───
+output/
+reports/
+logs/
+*.log
+*.pcapng
+*.db
+*.sqlite3
+woma.lock
+
+# ── Documents internes (non publiés) ────────────────────────────────────────────
+evolution.md
+woma.md
+guide.html
+audi.html
+principe.txt
+README.ancien.md
+main.py
+site/
+
+# ── Binaires tiers (récupérés et vérifiés par packaging/fetch_tor.ps1) ──────────
+vendor/tor/tor.exe
+
+# ── Build et paquets ────────────────────────────────────────────────────────────
+dist/
+build/
+*.egg-info/
+*.egg
+.eggs/
+packaging/assets/LICENCE.txt
+
+# ── Python ──────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ── Éditeurs / système ──────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+Desktop.ini
+$RECYCLE.BIN/
+tmp/
+temp/
+*.tmp
+
+# Module de post-exploitation (effacement de traces) : non publié, cassé et inutilisé
+core/postex.py

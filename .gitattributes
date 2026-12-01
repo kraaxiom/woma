@@ -1,0 +1,15 @@
+# Fins de ligne normalisées dans le dépôt (LF), converties selon le système à l'extraction
+* text=auto
+
+# Scripts Windows : toujours CRLF (PowerShell 5.1 et Inno Setup)
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.bat text eol=crlf
+
+# Binaires
+*.png binary
+*.jpg binary
+*.ico binary
+*.webp binary
+*.exe binary
+*.pdf binary

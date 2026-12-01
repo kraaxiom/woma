@@ -1,0 +1,27 @@
+# Directory Listing Payloads
+/
+/admin/
+/backup/
+/uploads/
+/files/
+/images/
+/docs/
+/logs/
+/temp/
+/tmp/
+/test/
+/dev/
+/old/
+/archive/
+/db/
+/database/
+/config/
+/includes/
+/lib/
+/assets/
+/static/
+/media/
+/private/
+/secret/
+/hidden/
+/internal/

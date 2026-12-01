@@ -1,0 +1,37 @@
+# Environnements virtuels / caches Python
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# Contrôle de version
+.git/
+.gitignore
+
+# Secrets et état local — JAMAIS embarqués dans l'image, toujours montés
+# en volume (voir docker-compose.yml) pour ne pas figer des identifiants/
+# clés dans une couche d'image partagée/publiée par erreur.
+config/identity.yaml
+config/identity.yaml.backup
+config/signing_key/
+config/schedules.json
+output/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docs / divers non nécessaires à l'exécution
+*.md
+docs/
+
+# Tor embarqué pour la version Desktop Windows (inutile dans l'image Linux :
+# Docker utilise le conteneur Tor séparé de docker-compose.yml)
+vendor/

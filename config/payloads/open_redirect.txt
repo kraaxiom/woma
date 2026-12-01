@@ -1,0 +1,16 @@
+# Open Redirect Payloads - WSTG-CLNT-04
+http://evil.com
+https://evil.com
+//evil.com
+//evil.com/
+/\evil.com
+javascript:alert(1)
+data:text/html,<script>window.location='http://evil.com'</script>
+http://evil.com@trusted.com
+http://trusted.com.evil.com
+%2F%2Fevil.com
+%0A%0Dhttp://evil.com
+http://evil%2ecom
+http://trusted.com/../evil.com
+///evil.com
+////evil.com

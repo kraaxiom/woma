@@ -1,0 +1,5 @@
+# .htaccess — Projet WOMA : aucun fichier ne doit être servi par Apache/Laragon.
+# WOMA fonctionne avec son propre serveur (python app.py / desktop.py) et n'a pas besoin d'Apache.
+# Ce dossier contient des données sensibles (identifiants, configuration, clé de signature,
+# rapports) : sans ce fichier, Laragon les exposait sur http://localhost/security/ et sur le réseau.
+Require all denied

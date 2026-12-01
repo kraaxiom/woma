@@ -1,0 +1,56 @@
+WOMA (Web OWASP Massive Auditor) — LICENCE
+Copyright (C) 2026 KRA Axiom (Abidjan, Côte d'Ivoire) — https://woma.kraaxiom.site
+
+WOMA est un logiciel libre : vous pouvez le redistribuer et/ou le modifier
+selon les termes de la GNU General Public License, version 3, publiée par
+la Free Software Foundation (texte intégral ci-dessous, en anglais, seule
+version officielle).
+
+En résumé, vous pouvez utiliser WOMA gratuitement, y compris dans un cadre
+professionnel, l'étudier, le modifier et le redistribuer. Si vous le
+redistribuez, modifié ou non, vous devez le faire sous la même licence et
+fournir le code source correspondant.
+
+WOMA est distribué SANS AUCUNE GARANTIE, ni explicite ni implicite, y compris
+de qualité marchande ou d'adéquation à un usage particulier (articles 15 et
+16 de la licence). Les résultats d'un audit automatisé peuvent contenir des
+faux positifs et des faux négatifs et doivent être vérifiés par une personne
+compétente.
+
+------------------------------------------------------------------------------
+RAPPEL LÉGAL — USAGE AUTORISÉ UNIQUEMENT
+------------------------------------------------------------------------------
+La licence porte sur le logiciel ; elle ne vous donne aucun droit d'auditer
+un système qui ne vous appartient pas. Utilisez WOMA uniquement sur vos
+propres systèmes, ou avec l'autorisation écrite et préalable de leur
+propriétaire, dans le périmètre et la période autorisés.
+
+L'accès ou le maintien frauduleux dans un système informatique, l'entrave à
+son fonctionnement et l'atteinte aux données sont des infractions pénales,
+notamment au regard de la loi ivoirienne n° 2013-451 du 19 juin 2013 relative
+à la lutte contre la cybercriminalité, et des lois équivalentes des autres
+pays. Vous êtes seul responsable de l'usage que vous faites de WOMA.
+
+L'anonymisation par Tor protège la confidentialité de l'auditeur pendant un
+audit autorisé ; elle ne dispense jamais d'une autorisation.
+
+------------------------------------------------------------------------------
+DONNÉES
+------------------------------------------------------------------------------
+Vos rapports, votre historique, votre compte et votre clé de signature sont
+enregistrés uniquement sur votre ordinateur (%APPDATA%\WOMA). WOMA ne
+transmet aucune donnée d'audit à KRA Axiom.
+
+------------------------------------------------------------------------------
+COMPOSANTS TIERS
+------------------------------------------------------------------------------
+WOMA inclut Tor (GNU GPL v3 ; licences de Tor, OpenSSL, Libevent et Zlib et
+lien vers le code source dans le dossier vendor\tor) et des bibliothèques
+Python libres, chacune sous sa propre licence.
+
+Code source de WOMA : disponible sur demande via https://woma.kraaxiom.site/contact
+
+==============================================================================
+TEXTE INTÉGRAL DE LA LICENCE (version officielle, en anglais)
+==============================================================================
+

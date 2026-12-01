@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Signaler une faille de sécurité dans WOMA (privé)
+    url: https://woma.kraaxiom.site/contact
+    about: Ne publiez jamais une faille dans un ticket public. Voir SECURITY.md.
+  - name: Documentation
+    url: https://woma.kraaxiom.site/docs
+    about: Installation, utilisation, référence des modules, dépannage.
