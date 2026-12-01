@@ -1661,6 +1661,18 @@ window.Terminal.prototype.exec = async function(raw){
         await self.idorScan(input);
         return;
     }
+    if(c === "openapi" || c === "swagger"){
+        await self.apiOpenapi(input);
+        return;
+    }
+    if(c === "graphql" || c === "gql"){
+        await self.apiGraphql(input);
+        return;
+    }
+    if(c === "jwt"){
+        await self.apiJwt(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1848,6 +1860,15 @@ window.Terminal.prototype.showHelp = function(){
         ["  testssl.sh <hote>[:port]  Audit TLS complet (protocoles,   ","white"],
         ["       ciphers, CVE) - oriente vers testssl.sh reel si       ","white"],
         ["       installe dans le PATH, sinon message d'installation   ","white"],
+        ["","green"],
+        [" AUDIT AVANCE (authentifie + API) :                        ","cyan",true],
+        ["  auth <hote> cookie|bearer <v>  Session d'audit           ","white"],
+        ["  auth login <url> <id> <mdp>    Connexion automatique     ","white"],
+        ["  auth check <url>               Verifier la session       ","white"],
+        ["  idor <url-{id}> --own --others Test IDOR/BOLA inter-cptes ","white"],
+        ["  openapi <url>                  Import OpenAPI + audit API ","white"],
+        ["  graphql <url>                  Audit GraphQL              ","white"],
+        ["  jwt <jeton>                    Analyse JWT (hors ligne)   ","white"],
         ["","green"],
         [" FAMILLES :                                                ","cyan",true],
         ["  info-*    Information Gathering (10 tests)               ","white"],
@@ -2814,6 +2835,125 @@ window.Terminal.prototype.idorScan = async function(input){
         self.addLine('<span class="cr b">[X] Erreur : ' + window.esc(e.message) + '</span>');
         self.addLine('');
     }
+};
+
+// ===== RENDU COMMUN DES FAILLES (phases 2+) =====
+// Affiche une liste de findings au style du terminal, avec sévérité, preuve,
+// correctif et niveau de confiance. Utilisé par openapi/graphql/jwt.
+window.Terminal.prototype.renderFindings = function(vs){
+    var self = this;
+    if(!vs || !vs.length){
+        self.addLine('<span class="cg b">[OK] Aucune faille détectée.</span>');
+        return;
+    }
+    self.addLine('<span class="cr b">[!] ' + vs.length + ' élément(s) :</span>');
+    vs.forEach(function(v){
+        var sev = String(v.severity||'info');
+        var col = sev === 'critical' ? 'cr' : (sev === 'high' ? 'cr' : (sev === 'medium' ? 'cy' : (sev === 'low' ? 'cw' : 'cgr')));
+        self.addLine('  <span class="'+col+' b">['+sev.toUpperCase()+']</span> <span class="cw">'+window.esc(v.name||'')+'</span>');
+        if(v.url) self.addLine('     <span class="cc">'+window.esc(v.url)+'</span>');
+        if(v.evidence) self.addLine('     <span class="cgr">'+window.esc(v.evidence)+'</span>');
+        if(v.solution) self.addLine('     <span class="cgr">Correctif : '+window.esc(v.solution)+'</span>');
+        if(v.confidence!=null) self.addLine('     <span class="cm">Confiance : '+Math.round(v.confidence*100)+'%</span>');
+    });
+};
+
+// ===== AUDIT API — IMPORT OPENAPI / SWAGGER (kra openapi) =====
+window.Terminal.prototype.apiOpenapi = async function(input){
+    var self = this;
+    var toks = String(input).replace(/^\s*kra\s+(openapi|swagger)\s*/i, '').trim().split(/\s+/).filter(Boolean);
+    var source = null, base = null;
+    for(var i=0;i<toks.length;i++){
+        var t = toks[i];
+        if(t.indexOf('--base=') === 0){ base = t.split('=').slice(1).join('='); }
+        else if(t === '--base'){ base = toks[++i]; }
+        else if(t.indexOf('--') !== 0 && !source){ source = t; }
+    }
+    if(!source){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra openapi &lt;url-du-document&gt; [--base=&lt;url-api&gt;]</span>');
+        self.addLine('<span class="cgr">Ex :    kra openapi https://exemple.ci/openapi.json</span>');
+        self.addLine('<span class="cgr">Lecture seule (sondes GET uniquement). Trafic via Tor si actif.</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> IMPORT OPENAPI / AUDIT D\'API</span>  →  <span class="cc">'+window.esc(source)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Audit OpenAPI...");
+    try {
+        var payload = {source: source}; if(base) payload.base_url = base;
+        var res = await fetch('/api/openapi', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cw">Version : </span><span class="cy">'+window.esc(String(res.openapi_version))+'</span>' +
+                         '  <span class="cw">Base : </span><span class="cc">'+window.esc(res.base_url)+'</span>');
+            self.addLine('<span class="cw">Endpoints : </span><span class="cg">'+res.endpoints_count+'</span>' +
+                         '  <span class="cw">sondés : </span>'+res.probed +
+                         '  <span class="cw">candidats BOLA : </span>'+res.id_endpoints);
+            self.addLine('');
+            self.renderFindings(res.vulnerabilities);
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== AUDIT GRAPHQL (kra graphql) =====
+window.Terminal.prototype.apiGraphql = async function(input){
+    var self = this;
+    var url = String(input).replace(/^\s*kra\s+(graphql|gql)\s*/i, '').trim().split(/\s+/)[0];
+    if(!url){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra graphql &lt;url&gt;</span>');
+        self.addLine('<span class="cgr">Ex :    kra graphql https://exemple.ci/graphql  (ou juste https://exemple.ci)</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> AUDIT GRAPHQL</span>  →  <span class="cc">'+window.esc(url)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Audit GraphQL...");
+    try {
+        var res = await fetch('/api/graphql', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: url})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cw">Endpoint : </span><span class="cc">'+window.esc(res.endpoint)+'</span>' +
+                         '  <span class="cw">Introspection : </span>' + (res.introspection
+                           ? '<span class="cr b">activée</span>' : '<span class="cg">désactivée</span>'));
+            self.addLine('');
+            self.renderFindings(res.vulnerabilities);
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== ANALYSE JWT HORS LIGNE (kra jwt) =====
+window.Terminal.prototype.apiJwt = async function(input){
+    var self = this;
+    var token = String(input).replace(/^\s*kra\s+jwt\s*/i, '').trim().split(/\s+/)[0];
+    if(!token){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra jwt &lt;jeton&gt;</span>');
+        self.addLine('<span class="cgr">Ex :    kra jwt eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</span>');
+        self.addLine('<span class="cgr">Analyse 100% hors ligne (aucun appel réseau).</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> ANALYSE JWT (hors ligne)</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    try {
+        var res = await fetch('/api/jwt', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({token: token})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cw">Algorithme : </span><span class="cy">'+window.esc(String(res.alg))+'</span>' +
+                         '  <span class="cw">exp : </span>' + (res.has_exp ? '<span class="cg">présent</span>' : '<span class="cr">absent</span>'));
+            self.addLine('<span class="cw">Revendications : </span><span class="cgr">'+window.esc((res.claims||[]).join(', '))+'</span>');
+            self.addLine('');
+            self.renderFindings(res.vulnerabilities);
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine('');
 };
 
 // ===== VÉRIFICATION / BASCULE D'ANONYMAT =====

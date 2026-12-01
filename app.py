@@ -2994,6 +2994,69 @@ async def api_idor():
     return jsonify(result)
 
 
+# ====================================================================== #
+#  PHASE 2 — Audit des API modernes (OpenAPI, GraphQL, JWT)
+#  Lecture seule / non destructif. Trafic via le client sécurisé (Tor si actif).
+# ====================================================================== #
+@app.route('/api/openapi', methods=['POST'])
+async def api_openapi():
+    """Importe un document OpenAPI/Swagger (URL ou texte) et audite l'API :
+    inventaire des endpoints, endpoints accessibles sans authentification,
+    candidats BOLA/IDOR. Voir core/openapi_audit.py."""
+    from core.openapi_audit import OpenAPIAuditor
+    data = request.json or {}
+    source = (data.get('source') or '').strip()
+    if not source:
+        return jsonify({'error': "Fournir « source » : URL du document OpenAPI "
+                                 "ou son contenu (JSON/YAML)."}), 400
+    base_override = (data.get('base_url') or '').strip() or None
+    try:
+        result = await OpenAPIAuditor(config).audit(source, base_override=base_override)
+    except Exception as e:
+        logger.warning(f"OpenAPI : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/graphql', methods=['POST'])
+async def api_graphql():
+    """Audite un endpoint GraphQL : introspection activée, champs sensibles,
+    absence de limite de profondeur. Non destructif. Voir core/graphql_audit.py."""
+    from core.graphql_audit import GraphQLAuditor
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url.lower().startswith(('http://', 'https://')):
+        return jsonify({'error': 'url http(s) valide requise.'}), 400
+    try:
+        result = await GraphQLAuditor(config).audit(url)
+    except Exception as e:
+        logger.warning(f"GraphQL : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/jwt', methods=['POST'])
+def api_jwt():
+    """Analyse HORS LIGNE d'un JWT (alg=none, secret faible, exp manquant,
+    confusion d'algorithme). Aucun appel réseau. Voir core/jwt_audit.py."""
+    from core.jwt_audit import JWTAuditor
+    data = request.json or {}
+    token = (data.get('token') or '').strip()
+    if not token:
+        return jsonify({'error': 'Fournir « token » (le JWT à analyser).'}), 400
+    result = JWTAuditor().analyze(token, public_key=(data.get('public_key') or '').strip() or None)
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""
