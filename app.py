@@ -3354,6 +3354,55 @@ async def api_port_comm():
     return jsonify(result)
 
 
+@app.route('/api/port-session', methods=['POST'])
+def api_port_session():
+    """Session de communication persistante avec un port ouvert (dialogue en
+    plusieurs échanges). Actions : open / send / recv / close / list.
+    Voir core/port_session.py."""
+    from core.port_session import get_manager
+    from core.port_comm import decode_send
+    data = request.json or {}
+    action = (data.get('action') or '').lower()
+    mgr = get_manager()
+
+    if action == 'open':
+        host = (data.get('host') or '').strip()
+        if '://' in host:
+            from urllib.parse import urlparse as _u
+            host = _u(host).hostname or host
+        try:
+            port = int(data.get('port'))
+            if not (0 < port < 65536):
+                raise ValueError
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Port invalide (1-65535).'}), 400
+        if not host:
+            return jsonify({'error': 'Hôte requis.'}), 400
+        tls = bool(data.get('tls')) or port in (443, 8443)
+        return jsonify(mgr.open(config, host, port, tls=tls))
+
+    if action == 'send':
+        sid = (data.get('id') or '').strip()
+        raw = data.get('data', '')
+        payload = decode_send(str(raw))
+        if data.get('newline', True):
+            payload = payload + b'\r\n'
+        return jsonify(mgr.send(sid, payload))
+
+    if action == 'recv':
+        sid = (data.get('id') or '').strip()
+        return jsonify(mgr.recv(sid))
+
+    if action == 'close':
+        sid = (data.get('id') or '').strip()
+        return jsonify(mgr.close(sid))
+
+    if action == 'list':
+        return jsonify(mgr.list())
+
+    return jsonify({'error': 'Action inconnue (open/send/recv/close/list).'}), 400
+
+
 # ====================================================================== #
 #  Vulnérabilités modernes supplémentaires (détection, non destructif)
 # ====================================================================== #

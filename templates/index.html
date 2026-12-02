@@ -1285,6 +1285,12 @@ window.Terminal.prototype.exec = async function(raw){
         await self.handleInteractive(input);
         return;
     }
+    // Session de port interactive (dialogue persistant) — l'écho utilise l'invite
+    // de session, pas « kra@woma:~$ », donc on ne passe PAS par addPrompt ici.
+    if(self.mode === "port-session"){
+        await self.portSessionInput(input);
+        return;
+    }
     // URL prompts
     if(self.mode === "url-quick"){
         self.addPrompt(input);
@@ -1920,7 +1926,7 @@ window.Terminal.prototype.showHelp = function(){
         ["  cors <url>                     Mauvaise config CORS/cloud ","white"],
         ["  monitor <cible>                Surveillance de surface    ","white"],
         ["  evidence <url>                 Preuve HAR + curl rejouable","white"],
-        ["  connect <hote> <port>          Dialoguer avec un port ouvert","white"],
+        ["  connect <hote> <port>          Dialoguer avec un port (-i interactif)","white"],
         ["  pp <url>                       Pollution de prototype      ","white"],
         ["  wcp <url>                      Empoisonnement de cache web ","white"],
         ["  deser <url>                    Surface de deserialisation  ","white"],
@@ -3266,6 +3272,7 @@ window.Terminal.prototype.portComm = async function(input){
         var t = toks[i];
         if(t === '--http'){ opts.http = true; }
         else if(t === '--tls' || t === '--ssl'){ opts.tls = true; }
+        else if(t === '-i' || t === '--interactive' || t === '--session'){ opts.interactive = true; }
         else if(t.indexOf('--send=') === 0){ opts.send = t.substring('--send='.length); }
         else if(t.indexOf('--method=') === 0){ opts.method = t.split('=')[1]; }
         else if(t.indexOf('--path=') === 0){ opts.path = t.substring('--path='.length); }
@@ -3279,11 +3286,16 @@ window.Terminal.prototype.portComm = async function(input){
         }
     }
     if(!host || !port){
-        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra connect &lt;hôte&gt; &lt;port&gt; [--tls] [--http] [--send=&lt;sonde&gt;]</span>');
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra connect &lt;hôte&gt; &lt;port&gt; [--tls] [--http] [--send=&lt;sonde&gt;] [-i]</span>');
         self.addLine('<span class="cgr">Ex :    kra connect exemple.ci 22            (bannière SSH)</span>');
         self.addLine('<span class="cgr">Ex :    kra connect exemple.ci 80 --http     (en-têtes HTTP)</span>');
+        self.addLine('<span class="cgr">Ex :    kra connect exemple.ci 25 -i         (session interactive : dialogue continu)</span>');
         self.addLine('<span class="cgr">Ex :    kra connect exemple.ci 25 --send=EHLO_woma\\r\\n   (_ = espace, \\r\\n = CRLF)</span>');
         self.addLine(''); return;
+    }
+    if(opts.interactive){
+        await self.portSessionOpen(host, parseInt(port, 10), !!opts.tls);
+        return;
     }
     self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
     self.addLine('<span class="cc b"> COMMUNICATION PORT</span>  →  <span class="cc">'+window.esc(host)+':'+window.esc(String(port))+'</span>');
@@ -3317,6 +3329,88 @@ window.Terminal.prototype.portComm = async function(input){
         }
     } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
     self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== SESSION PORT INTERACTIVE (kra connect ... -i) =====
+window.Terminal.prototype.portSessionOpen = async function(host, port, tls){
+    var self = this;
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> SESSION PORT INTERACTIVE</span>  →  <span class="cc">'+window.esc(host)+':'+window.esc(String(port))+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    window.setSBStatus("Ouverture de la session...");
+    self.busy = true;
+    try {
+        var res = await fetch('/api/port-session', {method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({action:'open', host:host, port:port, tls:tls})}).then(function(r){ return r.json(); });
+        if(res.error){
+            self.addLine('<span class="cr b">[X] Connexion impossible : '+window.esc(res.error)+'</span>');
+            self.addLine(''); self.busy=false; window.setSBStatus("Pret"); return;
+        }
+        self.portSession = {id:res.id, host:host, port:port, tls:res.tls};
+        self.portRaw = false;
+        self.addLine('<span class="cg b">[OK] Session ouverte</span> <span class="cgr">('+(res.via_tor?'via Tor':'direct, IP réelle')+(res.tls?', TLS':'')+')</span>');
+        if(res.banner){ String(res.banner).split('\n').forEach(function(l){ if(l!=='') self.addLine('  <span class="cy">'+window.esc(l)+'</span>'); }); }
+        self.addLine('<span class="cgr">Tapez pour envoyer. <span class="cc">/recv</span> lire · <span class="cc">/raw</span> (sans CRLF) · <span class="cc">/help</span> · <span class="cc">/exit</span> fermer.</span>');
+        self.mode = "port-session";
+        self.promptEl.textContent = host+':'+port+'> ';
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.busy = false;
+    window.setSBStatus("Session port");
+};
+
+window.Terminal.prototype.portSessionInput = async function(line){
+    var self = this;
+    var sess = self.portSession;
+    if(!sess){ self.mode = "normal"; self.promptEl.textContent = "kra@woma:~$ "; return; }
+    // Écho avec l'invite de session (et non « kra@woma:~$ »)
+    self.addLine('<span class="gg b">'+window.esc(sess.host+':'+sess.port)+'&gt;</span> <span class="cw">'+window.esc(line)+'</span>');
+    var cmd = line.trim();
+
+    function endSession(msg){
+        self.mode = "normal"; self.promptEl.textContent = "kra@woma:~$ ";
+        self.portSession = null; window.setSBStatus("Pret");
+        if(msg) self.addLine(msg);
+        self.addLine('');
+    }
+
+    if(cmd === '/exit' || cmd === '/quit' || cmd === '/q'){
+        try {
+            var r = await fetch('/api/port-session', {method:'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({action:'close', id:sess.id})}).then(function(x){ return x.json(); });
+            endSession('<span class="cg">[OK] Session fermée.</span> <span class="cgr">('+(r.sent||0)+' o envoyés, '+(r.recv||0)+' o reçus)</span>');
+        } catch(e){ endSession('<span class="cg">[OK] Session fermée.</span>'); }
+        return;
+    }
+    if(cmd === '/help'){
+        self.addLine('<span class="cgr">/recv (lire sans envoyer) · /raw (bascule CRLF) · /exit (fermer). Tout autre texte est envoyé au service'+(self.portRaw?' (brut)':' + CRLF')+'.</span>');
+        return;
+    }
+    if(cmd === '/raw'){
+        self.portRaw = !self.portRaw;
+        self.addLine('<span class="cy">Mode CRLF '+(self.portRaw?'désactivé (envoi brut)':'activé (CRLF ajouté)')+'.</span>');
+        return;
+    }
+
+    var payload = (cmd === '/recv')
+        ? {action:'recv', id:sess.id}
+        : {action:'send', id:sess.id, data:line, newline: !self.portRaw};
+
+    self.busy = true; window.setSBStatus("Échange...");
+    try {
+        var res = await fetch('/api/port-session', {method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify(payload)}).then(function(x){ return x.json(); });
+        if(res.error){
+            self.addLine('<span class="cr">[X] '+window.esc(res.error)+'</span>');
+            if(res.closed){ self.busy=false; endSession('<span class="cy">[!] Connexion fermée par le service.</span>'); return; }
+        } else {
+            if(res.response){ String(res.response).split('\n').forEach(function(l){ self.addLine('  <span class="cgr">'+window.esc(l)+'</span>'); }); }
+            else if(cmd === '/recv'){ self.addLine('  <span class="cgr">(rien reçu)</span>'); }
+            if(res.response_hex){ String(res.response_hex).split('\n').forEach(function(l){ self.addLine('  <span class="cm">'+window.esc(l)+'</span>'); }); }
+            if(res.closed){ self.busy=false; endSession('<span class="cy">[!] Connexion fermée par le service.</span>'); return; }
+        }
+    } catch(e){ self.addLine('<span class="cr">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.busy = false;
+    window.setSBStatus("Session port");
 };
 
 // ===== VÉRIFICATION / BASCULE D'ANONYMAT =====
