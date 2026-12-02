@@ -366,7 +366,8 @@ input:focus,select:focus{border-color:var(--green3)}
    <label>Profil :</label>
    <select id="gui-profile">
     <option value="quick">Scan Rapide</option>
-    <option value="full" selected>Scan Complet (91 familles)</option>
+    <option value="full" selected>Scan Complet (107 modules + avancé)</option>
+    <option value="advanced">Audit avancé</option>
     <option value="stealth">Mode Furtif</option>
     <option value="aggressive">Agressif</option>
    </select>
@@ -1697,6 +1698,10 @@ window.Terminal.prototype.exec = async function(raw){
         await self.apiEvidence(input);
         return;
     }
+    if(c === "connect" || c === "nc" || c === "talk"){
+        await self.portComm(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1899,6 +1904,7 @@ window.Terminal.prototype.showHelp = function(){
         ["  cors <url>                     Mauvaise config CORS/cloud ","white"],
         ["  monitor <cible>                Surveillance de surface    ","white"],
         ["  evidence <url>                 Preuve HAR + curl rejouable","white"],
+        ["  connect <hote> <port>          Dialoguer avec un port ouvert","white"],
         ["","green"],
         [" FAMILLES :                                                ","cyan",true],
         ["  info-*    Information Gathering (10 tests)               ","white"],
@@ -3169,6 +3175,68 @@ window.Terminal.prototype.apiEvidence = async function(input){
             self.addLine('  <span class="cy">'+window.esc(res.curl||'')+'</span>');
             var nb = ((res.har||{}).log||{}).entries ? res.har.log.entries.length : 0;
             self.addLine('<span class="cgr">Preuve HAR générée ('+nb+' entrée). Secrets masqués par défaut.</span>');
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== COMMUNICATION AVEC UN PORT OUVERT (kra connect) =====
+window.Terminal.prototype.portComm = async function(input){
+    var self = this;
+    var toks = String(input).replace(/^\s*kra\s+(connect|nc|talk)\s*/i, '').trim().split(/\s+/).filter(Boolean);
+    var host = null, port = null, opts = {};
+    for(var i=0;i<toks.length;i++){
+        var t = toks[i];
+        if(t === '--http'){ opts.http = true; }
+        else if(t === '--tls' || t === '--ssl'){ opts.tls = true; }
+        else if(t.indexOf('--send=') === 0){ opts.send = t.substring('--send='.length); }
+        else if(t.indexOf('--method=') === 0){ opts.method = t.split('=')[1]; }
+        else if(t.indexOf('--path=') === 0){ opts.path = t.substring('--path='.length); }
+        else if(t.indexOf('--') !== 0){
+            if(host === null){
+                // Accepte « host:port » ou « host » puis « port »
+                if(t.indexOf(':') > 0 && !/^https?:\/\//i.test(t)){
+                    var parts = t.split(':'); host = parts[0]; port = parts[1];
+                } else { host = t; }
+            } else if(port === null){ port = t; }
+        }
+    }
+    if(!host || !port){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra connect &lt;hôte&gt; &lt;port&gt; [--tls] [--http] [--send=&lt;sonde&gt;]</span>');
+        self.addLine('<span class="cgr">Ex :    kra connect exemple.ci 22            (bannière SSH)</span>');
+        self.addLine('<span class="cgr">Ex :    kra connect exemple.ci 80 --http     (en-têtes HTTP)</span>');
+        self.addLine('<span class="cgr">Ex :    kra connect exemple.ci 25 --send=EHLO_woma\\r\\n   (_ = espace, \\r\\n = CRLF)</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> COMMUNICATION PORT</span>  →  <span class="cc">'+window.esc(host)+':'+window.esc(String(port))+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Connexion au port...");
+    try {
+        var payload = {host: host, port: parseInt(port, 10)};
+        for(var k in opts){ if(Object.prototype.hasOwnProperty.call(opts,k)) payload[k] = opts[k]; }
+        var res = await fetch('/api/port-comm', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+        }).then(function(r){ return r.json(); });
+        if(res.error && !res.connected){
+            self.addLine('<span class="cr b">[X] Connexion impossible : '+window.esc(res.error)+'</span>');
+        } else {
+            self.addLine('<span class="cg b">[OK] Connecté</span> <span class="cgr">('
+                + (res.via_tor ? 'via Tor' : 'direct, IP réelle') + (res.tls ? ', TLS' : '') + ')</span>');
+            if(res.banner){
+                self.addLine('<span class="cw">Bannière ('+res.banner_len+' o) :</span>');
+                String(res.banner).split('\n').forEach(function(l){ if(l!=='') self.addLine('  <span class="cy">'+window.esc(l)+'</span>'); });
+            } else {
+                self.addLine('<span class="cgr">(Aucune bannière spontanée.)</span>');
+            }
+            if(res.bytes_sent){
+                self.addLine('<span class="cw">Réponse ('+res.response_len+' o, '+res.bytes_sent+' o envoyés) :</span>');
+                if(res.response){
+                    String(res.response).split('\n').slice(0,40).forEach(function(l){ self.addLine('  <span class="cgr">'+window.esc(l)+'</span>'); });
+                }
+                if(res.response_hex){ self.addLine('<span class="cw">Hexdump :</span>'); String(res.response_hex).split('\n').forEach(function(l){ self.addLine('  <span class="cm">'+window.esc(l)+'</span>'); }); }
+            }
+            if(res.error) self.addLine('<span class="cgr">Note : '+window.esc(res.error)+'</span>');
         }
     } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
     self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
@@ -6587,7 +6655,9 @@ window.renderPorts = function(){
         c.innerHTML = '<div style="color:#8b949e;padding:20px;text-align:center">Aucun résultat — lancez un scan d\'abord</div>';
         return;
     }
-    var html = '<table class="port-table"><thead><tr><th>Port</th><th>Etat</th><th>Service</th><th>Version</th><th>Banner</th></tr></thead><tbody>';
+    var hostHint = (window.guiScanData.hosts && window.guiScanData.hosts[0] && window.guiScanData.hosts[0].ip) || 'cible';
+    var html = '<div style="font-size:11px;color:#8b949e;padding:8px 2px">Astuce : pour dialoguer avec un port ouvert, utilisez dans le terminal <b style="color:#00f0ff">kra connect ' + window.esc(hostHint) + ' &lt;port&gt;</b> (ajoutez <b>--tls</b> pour 443, <b>--http</b> pour les en-têtes web).</div>';
+    html += '<table class="port-table"><thead><tr><th>Port</th><th>Etat</th><th>Service</th><th>Version</th><th>Banner</th></tr></thead><tbody>';
     for(var i=0;i<ports.length;i++){
         var p = ports[i];
         var state = (p.state||'unknown').toLowerCase();

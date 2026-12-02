@@ -633,6 +633,67 @@ def api_test():
     })
 
 # ===== API SCAN GUI (ZENMAP) =====
+async def _run_advanced_audit(target: str, host: str) -> list:
+    """Lance les scanners d'audit avancé sur une cible URL et renvoie leurs
+    constats (liste de dicts). Chaque scanner est isolé : l'échec de l'un
+    n'interrompt pas les autres. Aucun ne nécessite de saisie supplémentaire
+    (front, secrets, GraphQL, CORS, OpenAPI découvert, takeover de l'hôte).
+    Les scanners qui exigent une saisie (JWT, IDOR) sont volontairement exclus."""
+    findings = []
+
+    def _collect(result):
+        for v in (result or {}).get('vulnerabilities', []) or []:
+            d = v.to_dict() if hasattr(v, 'to_dict') else v
+            d.setdefault('source', 'audit avancé')
+            findings.append(d)
+
+    # 1) Front vulnérable (bibliothèques obsolètes, source maps, commentaires)
+    try:
+        from core.front_audit import FrontAuditor
+        _collect(await FrontAuditor(config).audit(target))
+    except Exception as e:
+        logger.debug(f"[adv] front: {type(e).__name__}")
+    # 2) Secrets exposés côté client
+    try:
+        from core.secret_scanner import SecretScanner
+        _collect(await SecretScanner(config).scan(target))
+    except Exception as e:
+        logger.debug(f"[adv] secrets: {type(e).__name__}")
+    # 3) GraphQL (découverte d'endpoint sur les chemins courants)
+    try:
+        from core.graphql_audit import GraphQLAuditor
+        gql = await GraphQLAuditor(config).audit(target)
+        if 'error' not in gql:
+            _collect(gql)
+    except Exception as e:
+        logger.debug(f"[adv] graphql: {type(e).__name__}")
+    # 4) CORS / exposition cloud
+    try:
+        from core.cors_cloud_audit import CorsCloudAuditor
+        _collect(await CorsCloudAuditor(config).audit(target))
+    except Exception as e:
+        logger.debug(f"[adv] cors: {type(e).__name__}")
+    # 5) OpenAPI/Swagger si un document est exposé à un chemin courant
+    try:
+        from core.openapi_audit import OpenAPIAuditor
+        base = target.rstrip('/')
+        for path in ('/openapi.json', '/swagger.json', '/api-docs', '/v2/api-docs', '/swagger/v1/swagger.json'):
+            res = await OpenAPIAuditor(config).audit(base + path)
+            if 'error' not in res and res.get('endpoints_count', 0) > 0:
+                _collect(res)
+                break
+    except Exception as e:
+        logger.debug(f"[adv] openapi: {type(e).__name__}")
+    # 6) Prise de contrôle de sous-domaine (sur l'hôte lui-même)
+    try:
+        from core.takeover_scanner import TakeoverScanner
+        _collect(await TakeoverScanner(config).scan([host]))
+    except Exception as e:
+        logger.debug(f"[adv] takeover: {type(e).__name__}")
+
+    return findings
+
+
 @app.route('/api/scan/gui', methods=['POST'])
 async def api_scan_gui():
     """
@@ -665,7 +726,8 @@ async def api_scan_gui():
     technologies = []       # Technologies détectées
     
     # Définir les ports à scanner selon le profil
-    if profile == 'quick':
+    if profile in ('quick', 'advanced'):
+        # advanced : scan de ports léger (contexte) + audit avancé ci-dessous
         ports_to_scan = [21, 22, 23, 25, 53, 80, 443, 8080, 8443, 3306, 5432, 6379, 27017]
     elif profile == 'stealth':
         ports_to_scan = [21, 22, 23, 25, 80, 443, 8080, 8443]
@@ -758,6 +820,28 @@ async def api_scan_gui():
             }
         except Exception as e:
             logger.error(f"Erreur enrichissement OWASP (GUI): {e}")
+
+    # ── Enrichissement « Audit avancé » ──
+    # Inclus dans « Scan Complet » (full/aggressive) ET dans le profil dédié
+    # « advanced ». Lance les scanners d'audit avancé (front, secrets, GraphQL,
+    # CORS, OpenAPI découvert, takeover) qui ne nécessitent pas de saisie.
+    if profile in ('full', 'aggressive', 'advanced'):
+        try:
+            logger.info("🛡️ Lancement de l'audit avancé (GUI)...")
+            adv_vulns = await _run_advanced_audit(target, host)
+            logger.info(f"  → {len(adv_vulns)} constats d'audit avancé")
+            vulnerabilities = vulnerabilities + adv_vulns
+            def _sev2(v):
+                return str(v.get('severity', 'info')).replace('Severity.', '').lower().strip()
+            vuln_stats = {
+                'critical': len([v for v in vulnerabilities if _sev2(v) == 'critical']),
+                'high':     len([v for v in vulnerabilities if _sev2(v) == 'high']),
+                'medium':   len([v for v in vulnerabilities if _sev2(v) == 'medium']),
+                'low':      len([v for v in vulnerabilities if _sev2(v) == 'low']),
+                'info':     len([v for v in vulnerabilities if _sev2(v) == 'info']),
+            }
+        except Exception as e:
+            logger.error(f"Erreur enrichissement audit avancé (GUI): {e}")
 
     # Générer un rapport HTML pour qu'il apparaisse dans « Historique des Rapports »
     report_file = None
@@ -3192,6 +3276,55 @@ async def api_evidence():
         return jsonify({'error': f'Capture impossible : {type(e).__name__}'}), 502
     if 'error' in result:
         return jsonify(result), 400
+    return jsonify(result)
+
+
+# ====================================================================== #
+#  Communication avec un port ouvert (banner grab + échange)
+#  Via Tor si l'anonymat est actif. Non destructif (lecture + sonde choisie).
+# ====================================================================== #
+@app.route('/api/port-comm', methods=['POST'])
+async def api_port_comm():
+    """Dialogue avec un service sur un port ouvert : bannière, sonde, réponse.
+    Voir core/port_comm.py."""
+    from core.port_comm import PortCommunicator, build_http_probe, decode_send
+    data = request.json or {}
+    host = (data.get('host') or '').strip()
+    if '://' in host:
+        from urllib.parse import urlparse as _u
+        host = _u(host).hostname or host
+    try:
+        port = int(data.get('port'))
+        if not (0 < port < 65536):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Port invalide (1-65535).'}), 400
+    if not host:
+        return jsonify({'error': 'Hôte requis.'}), 400
+
+    _http_ports = {80, 443, 8080, 8443, 8000, 8888}
+    tls = bool(data.get('tls')) or port in (443, 8443)
+    try:
+        timeout = min(max(float(data.get('timeout', 8)), 1), 30)
+    except (TypeError, ValueError):
+        timeout = 8.0
+
+    send = None
+    if data.get('http') or (not data.get('send') and port in _http_ports):
+        method = (data.get('method') or 'HEAD').upper()
+        if method not in ('HEAD', 'GET', 'OPTIONS'):
+            method = 'HEAD'
+        send = build_http_probe(host, method=method, path=(data.get('path') or '/'))
+    elif data.get('send'):
+        send = decode_send(str(data.get('send')))
+
+    try:
+        result = await PortCommunicator(config).probe(host, port, send=send, timeout=timeout, tls=tls)
+    except Exception as e:
+        logger.warning(f"port-comm : erreur {type(e).__name__}")
+        return jsonify({'error': f'Connexion impossible : {type(e).__name__}'}), 502
+    result['host'] = host
+    result['port'] = port
     return jsonify(result)
 
 
