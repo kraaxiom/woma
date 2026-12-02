@@ -2851,14 +2851,7 @@ window.Terminal.prototype.idorScan = async function(input){
             self.addLine('<span class="cg b">[OK] Aucune faille d\'accès détectée</span> <span class="cgr">(' + (res.tested||0) + ' id testés).</span>');
             if(res.notes && res.notes.length) res.notes.forEach(function(n){ self.addLine('<span class="cgr">   ' + window.esc(n) + '</span>'); });
         } else {
-            self.addLine('<span class="cr b">[!] ' + vs.length + ' faille(s) d\'accès détectée(s) :</span>');
-            vs.forEach(function(v){
-                var col = v.severity === 'high' ? 'cr' : (v.severity === 'medium' ? 'cy' : 'cw');
-                self.addLine('  <span class="'+col+' b">['+String(v.severity).toUpperCase()+']</span> <span class="cw">'+window.esc(v.name)+'</span>');
-                self.addLine('     <span class="cgr">'+window.esc(v.evidence||'')+'</span>');
-                self.addLine('     <span class="cgr">Correctif : '+window.esc(v.solution||'')+'</span>');
-                self.addLine('     <span class="cm">Confiance : '+(v.confidence!=null?Math.round(v.confidence*100)+'%':'-')+'</span>');
-            });
+            self.renderFindings(vs, 'idor');
         }
         self.addLine('');
     } catch(e){
@@ -2870,22 +2863,40 @@ window.Terminal.prototype.idorScan = async function(input){
 // ===== RENDU COMMUN DES FAILLES (phases 2+) =====
 // Affiche une liste de findings au style du terminal, avec sévérité, preuve,
 // correctif et niveau de confiance. Utilisé par openapi/graphql/jwt.
-window.Terminal.prototype.renderFindings = function(vs){
+window.Terminal.prototype.renderFindings = function(vs, source){
     var self = this;
     if(!vs || !vs.length){
         self.addLine('<span class="cg b">[OK] Aucune faille détectée.</span>');
         return;
     }
-    self.addLine('<span class="cr b">[!] ' + vs.length + ' élément(s) :</span>');
+    self.addLine('<span class="cr b">[!] ' + vs.length + ' constat(s) — détail complet ci-dessous :</span>');
     vs.forEach(function(v){
-        var sev = String(v.severity||'info');
-        var col = sev === 'critical' ? 'cr' : (sev === 'high' ? 'cr' : (sev === 'medium' ? 'cy' : (sev === 'low' ? 'cw' : 'cgr')));
-        self.addLine('  <span class="'+col+' b">['+sev.toUpperCase()+']</span> <span class="cw">'+window.esc(v.name||'')+'</span>');
-        if(v.url) self.addLine('     <span class="cc">'+window.esc(v.url)+'</span>');
-        if(v.evidence) self.addLine('     <span class="cgr">'+window.esc(v.evidence)+'</span>');
-        if(v.solution) self.addLine('     <span class="cgr">Correctif : '+window.esc(v.solution)+'</span>');
-        if(v.confidence!=null) self.addLine('     <span class="cm">Confiance : '+Math.round(v.confidence*100)+'%</span>');
+        var sev = String(v.severity||'info').toLowerCase();
+        var col = (sev==='critical'||sev==='high') ? 'cr' : (sev==='medium' ? 'cy' : (sev==='low' ? 'cw' : 'cgr'));
+        self.addLine('<span class="cg2">┌─ </span><span class="'+col+' b">['+sev.toUpperCase()+']</span> <span class="cw b">'+window.esc(v.name||'')+'</span>'
+            + (v.cvss!=null ? ' <span class="cgr">(CVSS '+window.esc(String(v.cvss))+')</span>' : ''));
+        if(v.url)         self.addLine('<span class="cg2">│ </span><span class="cw">Cible     : </span><span class="cc">'+window.esc(v.url)+'</span>');
+        if(v.description) self.addLine('<span class="cg2">│ </span><span class="cw">Détail    : </span><span class="cgr">'+window.esc(v.description)+'</span>');
+        if(v.parameter)   self.addLine('<span class="cg2">│ </span><span class="cw">Paramètre : </span><span class="cy">'+window.esc(v.parameter)+'</span>');
+        if(v.payload)     self.addLine('<span class="cg2">│ </span><span class="cw">Charge    : </span><span class="cy">'+window.esc(String(v.payload))+'</span>');
+        if(v.evidence)    self.addLine('<span class="cg2">│ </span><span class="cw">Preuve    : </span><span class="cy">'+window.esc(v.evidence)+'</span>');
+        if(v.cve)         self.addLine('<span class="cg2">│ </span><span class="cw">CVE       : </span><span class="co b">'+window.esc(v.cve)+'</span>');
+        if(v.solution)    self.addLine('<span class="cg2">│ </span><span class="cw">Correctif : </span><span class="cg">'+window.esc(v.solution)+'</span>');
+        if(v.references && v.references.length){
+            v.references.forEach(function(r, i){
+                self.addLine('<span class="cg2">│ </span><span class="cw">'+(i===0?'Réf.      ':'          ')+': </span><span class="cc">'+window.esc(r)+'</span>');
+            });
+        }
+        if(v.confidence!=null){
+            var cf = (typeof v.confidence === 'number') ? Math.round(v.confidence*100)+'%' : String(v.confidence);
+            self.addLine('<span class="cg2">│ </span><span class="cw">Confiance : </span><span class="cm">'+window.esc(cf)+'</span>');
+        }
+        self.addLine('<span class="cg2">└──</span>');
     });
+    self.addLine('<span class="cgr">Ces constats sont aussi visibles dans l\'onglet </span><span class="cc">Graphique → Vulnérabilités</span><span class="cgr"> (cliquez une ligne pour le détail).</span>');
+    self.addLine('');
+    // Remontée des constats vers la vue graphique (détail dépliable).
+    if(typeof window.addGuiFindings === 'function') window.addGuiFindings(vs, source);
 };
 
 // ===== AUDIT API — IMPORT OPENAPI / SWAGGER (kra openapi) =====
@@ -6076,6 +6087,11 @@ window.switchMode = function(mode){
     } else {
         termMode.classList.add("hidden");
         guiMode.classList.add("visible");
+        // L'utilisateur ouvre la vue graphique : on efface la pastille de nouveauté
+        // et on rafraîchit les vulnérabilités (constats remontés depuis le terminal).
+        var dot = document.getElementById("gui-dirty");
+        if(dot && dot.parentNode) dot.parentNode.removeChild(dot);
+        if(typeof window.renderVulns === "function") window.renderVulns();
     }
 
     document.getElementById("btn-terminal").classList.toggle("active", mode === "terminal");
@@ -6590,15 +6606,55 @@ window.renderPorts = function(){
     c.innerHTML = html;
 };
 
+// Ajoute des constats (depuis les commandes du terminal) à la vue graphique,
+// sans doublon, et rafraîchit l'onglet Vulnérabilités.
+window.addGuiFindings = function(vulns, source){
+    if(!vulns || !vulns.length) return;
+    if(!window.guiScanData) window.guiScanData = {ports:[], vulns:[], hosts:[], output:[]};
+    if(!window.guiScanData.vulns) window.guiScanData.vulns = [];
+    var existing = window.guiScanData.vulns;
+    var seen = {};
+    existing.forEach(function(v){ seen[(v.name||'')+'|'+(v.url||'')+'|'+(v.category||'')] = true; });
+    var added = 0;
+    vulns.forEach(function(v){
+        var k = (v.name||'')+'|'+(v.url||'')+'|'+(v.category||'');
+        if(seen[k]) return;
+        seen[k] = true;
+        var copy = {}; for(var p in v){ if(Object.prototype.hasOwnProperty.call(v,p)) copy[p]=v[p]; }
+        if(source && !copy.source) copy.source = source;
+        existing.push(copy); added++;
+    });
+    if(added && typeof window.renderVulns === 'function') window.renderVulns();
+    // Pastille sur l'onglet Graphique pour signaler la mise à jour
+    if(added){
+        var tab = document.getElementById('btn-gui');
+        if(tab && !document.getElementById('gui-dirty')){
+            var dot = document.createElement('span');
+            dot.id = 'gui-dirty';
+            dot.textContent = ' •';
+            dot.style.color = '#ff8c00';
+            tab.appendChild(dot);
+        }
+    }
+};
+
+// Déplie / replie le détail d'une vulnérabilité dans la vue graphique.
+window.toggleVulnDetail = function(idx){
+    var row = document.getElementById('vdetail-' + idx);
+    if(!row) return;
+    row.style.display = (row.style.display === 'none' || !row.style.display) ? 'table-row' : 'none';
+    var car = document.getElementById('vcaret-' + idx);
+    if(car) car.textContent = (row.style.display === 'table-row') ? '▾' : '▸';
+};
+
 window.renderVulns = function(){
     var c = document.getElementById("vulns-content");
     if (!c) return;
     var vulns = (window.guiScanData && window.guiScanData.vulns) || [];
     if (vulns.length === 0) {
-        c.innerHTML = '<div style="color:#8b949e;padding:40px;text-align:center">Aucune vulnérabilité détectée.<br><br><span style="font-size:11px">Lancez un scan ou utilisez <b>kra run</b> pour une analyse complète des 107 modules OWASP.</span></div>';
+        c.innerHTML = '<div style="color:#8b949e;padding:40px;text-align:center">Aucune vulnérabilité détectée.<br><br><span style="font-size:11px">Lancez un scan, <b>kra run</b> (107 modules OWASP), ou une commande d\'audit avancé (<b>kra openapi/graphql/jwt/front/secrets/idor/takeover/cors</b>).</span></div>';
         return;
     }
-    // Compteurs par sévérité
     var counts = {critical:0, high:0, medium:0, low:0, info:0};
     vulns.forEach(function(v){
         var s = (v.severity || 'info').replace('Severity.','').toLowerCase();
@@ -6608,7 +6664,6 @@ window.renderVulns = function(){
     var sevColor = {critical:'#ff0044', high:'#ff8c00', medium:'#ffe600', low:'#4488ff', info:'#8b949e'};
 
     var html = '<div style="padding:16px">';
-    // Bandeau résumé
     html += '<div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">';
     ['critical','high','medium','low','info'].forEach(function(s){
         html += '<div style="flex:1;min-width:90px;background:#141c28;border:1px solid #2a3852;border-top:3px solid '
@@ -6617,21 +6672,67 @@ window.renderVulns = function(){
               + '<div style="font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:1px">' + s + '</div></div>';
     });
     html += '</div>';
+    html += '<div style="font-size:11px;color:#8b949e;margin-bottom:8px">Cliquez une ligne pour afficher tout le détail de la vulnérabilité.</div>';
 
-    // Tableau détaillé
-    html += '<table class="port-table"><thead><tr><th>Sévérité</th><th>Vulnérabilité</th><th>CVSS</th><th>URL</th></tr></thead><tbody>';
-    vulns.forEach(function(v){
+    html += '<table class="port-table"><thead><tr><th style="width:24px"></th><th>Sévérité</th><th>Vulnérabilité</th><th>CVSS</th><th>Confiance</th><th>Cible</th></tr></thead><tbody>';
+    vulns.forEach(function(v, i){
         var sev = (v.severity || 'info').replace('Severity.','').toLowerCase();
         if (counts[sev] === undefined) sev = 'info';
-        html += '<tr>'
+        var conf = '-';
+        if(v.confidence != null) conf = (typeof v.confidence === 'number') ? Math.round(v.confidence*100)+'%' : String(v.confidence);
+        html += '<tr style="cursor:pointer" onclick="window.toggleVulnDetail(' + i + ')">'
+              + '<td style="text-align:center;color:#00f0ff"><span id="vcaret-' + i + '">▸</span></td>'
               + '<td><span style="color:' + (sevColor[sev]||'#8b949e') + ';font-weight:bold">' + sev.toUpperCase() + '</span></td>'
               + '<td>' + window.esc(v.name || v.type || 'Inconnu') + '</td>'
               + '<td style="text-align:center">' + (v.cvss != null ? v.cvss : '-') + '</td>'
+              + '<td style="text-align:center;color:#c08cff">' + window.esc(conf) + '</td>'
               + '<td style="font-size:11px;color:#8b949e">' + window.esc(v.url || '-') + '</td>'
               + '</tr>';
+        // Ligne de détail (cachée par défaut)
+        html += '<tr id="vdetail-' + i + '" style="display:none"><td colspan="6" style="background:#0e141e;padding:14px 18px">'
+              + window.vulnDetailHtml(v, sevColor[sev]||'#8b949e') + '</td></tr>';
     });
     html += '</tbody></table></div>';
     c.innerHTML = html;
+};
+
+// Construit le bloc de détail complet d'une vulnérabilité (vue graphique).
+window.vulnDetailHtml = function(v, color){
+    function row(label, val, valColor){
+        if(val == null || val === '') return '';
+        return '<div style="margin:4px 0;display:flex;gap:10px">'
+             + '<span style="color:#8b949e;min-width:110px;font-size:12px">' + label + '</span>'
+             + '<span style="color:' + (valColor||'#d8dce6') + ';font-size:12px;word-break:break-word">' + window.esc(String(val)) + '</span></div>';
+    }
+    var h = '<div style="border-left:3px solid ' + color + ';padding-left:12px">';
+    h += row('Description', v.description, '#d8dce6');
+    h += row('Paramètre', v.parameter, '#ffe600');
+    h += row('Charge utile', v.payload, '#ffe600');
+    h += row('Preuve', v.evidence, '#ffd27f');
+    if(v.status_code != null) h += row('Statut HTTP', v.status_code);
+    h += row('CVE', v.cve, '#ff8c00');
+    h += row('CVSS', v.cvss);
+    h += row('Catégorie', v.category);
+    var conf = (v.confidence==null) ? null : ((typeof v.confidence==='number') ? Math.round(v.confidence*100)+'%' : v.confidence);
+    h += row('Confiance', conf, '#c08cff');
+    h += row('Correctif', v.solution, '#6ee7a8');
+    // Références (liste)
+    if(v.references && v.references.length){
+        var refs = v.references.map(function(r){ return window.esc(r); }).join('<br>');
+        h += '<div style="margin:4px 0;display:flex;gap:10px"><span style="color:#8b949e;min-width:110px;font-size:12px">Références</span>'
+           + '<span style="color:#00f0ff;font-size:12px;word-break:break-all">' + refs + '</span></div>';
+    }
+    // Conformité (si présente)
+    if(v.compliance){
+        var comp = [];
+        if(v.compliance.asvs) comp.push('OWASP ASVS : ' + v.compliance.asvs);
+        if(v.compliance.iso27001) comp.push('ISO 27001 : ' + v.compliance.iso27001);
+        if(v.compliance.pci_dss) comp.push('PCI-DSS : ' + v.compliance.pci_dss);
+        if(comp.length) h += row('Conformité', comp.join('  ·  '), '#9fd0ff');
+    }
+    if(v.source) h += row('Source', v.source);
+    h += '</div>';
+    return h;
 };
 
 window.renderHeatmap = function(){
