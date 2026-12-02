@@ -3669,6 +3669,99 @@ async def api_github_audit():
     return jsonify(result)
 
 
+# ====================================================================== #
+#  Journal des échanges entre les deux serveurs (contrôle d'égress)
+# ====================================================================== #
+# Endpoints de scan automatiquement journalisés : une session d'échanges est
+# ouverte avant l'appel et close après, pour capturer toutes les requêtes HTTP
+# réellement émises vers la cible (et les réponses reçues).
+_EXCH_LABELS = {
+    '/api/scan/gui': 'Scan graphique',
+    '/api/scan/run': 'Scan complet',
+    '/api/ssh-keys': 'Clés SSH exposées',
+    '/api/github-audit': 'Audit dépôt GitHub',
+    '/api/proto-pollution': 'Pollution de prototype',
+    '/api/cache-poisoning': 'Empoisonnement de cache',
+    '/api/deserialization': 'Désérialisation',
+    '/api/mass-assignment': 'Mass assignment',
+    '/api/openapi': 'Audit OpenAPI',
+    '/api/graphql': 'Audit GraphQL',
+    '/api/jwt': 'Audit JWT',
+    '/api/front': 'Audit front',
+    '/api/secrets': 'Secrets exposés',
+    '/api/takeover': 'Takeover de sous-domaine',
+    '/api/cors': 'Audit CORS',
+    '/api/monitor': 'Surveillance de surface',
+    '/api/evidence': 'Preuve rejouable',
+    '/api/idor': 'IDOR / BOLA',
+    '/api/port-comm': 'Communication avec un port',
+}
+
+
+def _anon_meta() -> dict:
+    """Résumé de la voie d'anonymat active (sans requête réseau), pour l'en-tête
+    d'une session d'échanges."""
+    try:
+        from core.anonymity import resolve as _resolve_anon
+        spec = _resolve_anon(config) or {}
+        return {'mode_label': spec.get('label', ''),
+                'anonymizing': bool(spec.get('anonymizing'))}
+    except Exception:
+        return {'mode_label': '', 'anonymizing': None}
+
+
+@app.before_request
+def _exchange_begin():
+    """Ouvre une session de journal pour les endpoints de scan connus."""
+    from flask import g
+    from core import exchange_log
+    if request.method == 'POST' and request.path in _EXCH_LABELS:
+        data = request.get_json(silent=True) or {}
+        target = (data.get('target') or data.get('url') or data.get('host')
+                  or data.get('repo') or '')
+        g.exch_id = exchange_log.begin(_EXCH_LABELS[request.path], str(target), _anon_meta())
+
+
+@app.after_request
+def _exchange_end(response):
+    """Clôt la session de journal ouverte pour cette requête."""
+    try:
+        from flask import g
+        from core import exchange_log
+        sid = getattr(g, 'exch_id', None)
+        if sid:
+            exchange_log.end(sid)
+    except Exception:
+        pass
+    return response
+
+
+@app.route('/api/exchanges/list', methods=['GET'])
+def api_exchanges_list():
+    """Liste les sessions d'échanges (résumés), du plus récent au plus ancien."""
+    from core import exchange_log
+    return jsonify({'sessions': exchange_log.list_summaries()})
+
+
+@app.route('/api/exchanges/get', methods=['GET'])
+def api_exchanges_get():
+    """Détail d'une session : tous les échanges requête/réponse."""
+    from core import exchange_log
+    sid = (request.args.get('id') or '').strip()
+    s = exchange_log.get(sid) if sid else None
+    if not s:
+        return jsonify({'error': 'Session introuvable.'}), 404
+    return jsonify(s)
+
+
+@app.route('/api/exchanges/clear', methods=['POST'])
+def api_exchanges_clear():
+    """Vide tout le journal des échanges (en mémoire)."""
+    from core import exchange_log
+    n = exchange_log.clear()
+    return jsonify({'cleared': n})
+
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def api_config():
     """Gère la configuration"""

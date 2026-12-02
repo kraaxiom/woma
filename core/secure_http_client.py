@@ -7,12 +7,14 @@ import asyncio
 import random
 import socket
 import ssl
+import time
 from typing import Dict, Optional, Tuple, Any
 from urllib.parse import urlparse
 import aiohttp
 from aiohttp_socks import ProxyConnector, ProxyType
 
 from core.anonymizer import Anonymizer
+from core import exchange_log
 from utils.logger import get_logger
 
 
@@ -247,6 +249,20 @@ class SecureHTTPClient:
             )
         return self.session
 
+    def _via_label(self) -> str:
+        """Décrit la voie de sortie du trafic (proxy/Tor ou direct), pour le
+        journal des échanges."""
+        if self.proxy_active and self._proxy_endpoint:
+            ep = self._proxy_endpoint
+            try:
+                if isinstance(ep, (list, tuple)):
+                    parts = [str(p) for p in ep if p not in (None, '')]
+                    return 'proxy ' + ' '.join(parts)
+                return 'proxy ' + str(ep)
+            except Exception:
+                return 'proxy'
+        return 'direct (IP réelle)'
+
     async def request(self, method: str, url: str, **kwargs) -> Tuple[str, int, Dict]:
         """
         Effectue une requête sécurisée avec anonymisation complète,
@@ -271,8 +287,20 @@ class SecureHTTPClient:
             for attempt in range(retries):
                 try:
                     session = await self._get_session()
+                    _start = time.perf_counter()
                     async with session.request(method, url, **kwargs) as response:
                         text = await response.text(errors='replace')
+                        _dur = int((time.perf_counter() - _start) * 1000)
+                        # Journal des échanges (contrôle de ce qui sort réellement)
+                        try:
+                            exchange_log.record(
+                                method, url, req_headers=headers,
+                                req_body=kwargs.get('data') if kwargs.get('data') is not None else kwargs.get('json'),
+                                status=response.status, resp_headers=dict(response.headers),
+                                resp_size=len(text), resp_snippet=text, duration_ms=_dur,
+                                via=self._via_label())
+                        except Exception:
+                            pass
                         return text, response.status, dict(response.headers)
 
                 except asyncio.TimeoutError as e:
@@ -288,6 +316,15 @@ class SecureHTTPClient:
                 if attempt < retries - 1:
                     await asyncio.sleep((2 ** attempt) * random.uniform(0.5, 1.5))
 
+            # Échec définitif : on trace aussi la tentative (sans réponse).
+            try:
+                exchange_log.record(
+                    method, url, req_headers=headers,
+                    req_body=kwargs.get('data') if kwargs.get('data') is not None else kwargs.get('json'),
+                    via=self._via_label(),
+                    error=type(last_error).__name__ if last_error else 'Erreur')
+            except Exception:
+                pass
             raise last_error or Exception(f"All retries failed for {url}")
 
     async def request_bytes(self, method: str, url: str, **kwargs) -> Tuple[bytes, int, Dict]:
@@ -304,8 +341,19 @@ class SecureHTTPClient:
             for attempt in range(retries):
                 try:
                     session = await self._get_session()
+                    _start = time.perf_counter()
                     async with session.request(method, url, **kwargs) as response:
                         data = await response.read()
+                        _dur = int((time.perf_counter() - _start) * 1000)
+                        try:
+                            exchange_log.record(
+                                method, url, req_headers=headers,
+                                status=response.status, resp_headers=dict(response.headers),
+                                resp_size=len(data),
+                                resp_snippet=f"<{len(data)} octets binaires>",
+                                duration_ms=_dur, via=self._via_label())
+                        except Exception:
+                            pass
                         return data, response.status, dict(response.headers)
                 except Exception as e:
                     last_error = e

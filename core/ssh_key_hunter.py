@@ -19,8 +19,10 @@ Il cherche :
 
 Chaque clé trouvée est validée (vrai bloc PEM/OpenSSH), son empreinte SHA-256 est
 calculée et on indique si elle est chiffrée (protégée par passphrase) ou NON. La
-clé elle-même n'est jamais renvoyée en entier : seuls un extrait d'en-tête et
-l'empreinte figurent dans les preuves.
+clé est affichée EN ENTIER dans le constat, accompagnée de la marche à suivre
+pour se connecter en SSH : c'est un outil d'audit offensif autorisé — un attaquant
+verrait exactement la même chose, donc rien n'est masqué (cela ne concerne que
+des audits sur vos propres systèmes ou avec autorisation écrite).
 
 Trafic via le client HTTP de WOMA (Tor/proxy si l'anonymat est actif).
 """
@@ -231,6 +233,7 @@ class SSHKeyHunter:
         (HTML/JS) d'un fichier de clé directement servi."""
         for m in _PRIV_BLOCK.finditer(text):
             header, body = m.group(1), m.group(2)
+            full_block = m.group(0).strip()      # clé privée complète (telle qu'exposée)
             info = _analyze_key(header, body)
             fp = info['fingerprint']
             if fp in seen_fp:
@@ -243,28 +246,59 @@ class SSHKeyHunter:
                 enc_txt = "NON chiffrée (utilisable telle quelle)"
                 sol = ("Révoquer immédiatement cette clé, en générer une nouvelle, retirer le "
                        "fichier de la zone accessible et sortir les clés de la racine web.")
+                enc_hint = ("La clé est en clair : connexion immédiate dès que l'utilisateur et "
+                            "le port SSH sont corrects (aucune passphrase).")
             elif enc is True:
                 sev, cvss, conf = Severity.HIGH, 7.5, 0.9
                 enc_txt = "chiffrée (protégée par passphrase, mais exposée)"
                 sol = ("Retirer la clé de la zone accessible et la régénérer : une clé chiffrée "
                        "exposée reste attaquable par force brute sur la passphrase.")
+                enc_hint = ("La clé est chiffrée : une passphrase est requise. Elle reste attaquable "
+                            "hors ligne par dictionnaire (ssh2john cle_trouvee > hash ; john hash).")
             else:
                 sev, cvss, conf = Severity.HIGH, 8.1, 0.85
                 enc_txt = "chiffrement indéterminé"
                 sol = "Retirer la clé de la zone accessible, vérifier si elle est chiffrée, la régénérer."
+                enc_hint = "Chiffrement non déterminé : tester une connexion directe, sinon passphrase."
 
+            host = urlparse(src_url).hostname or '<hote>'
             where = "embarquée dans le code livré" if inline else "servie directement via le web"
+            note_host = (" (hôte SSH potentiellement différent de l'hôte web)"
+                         if inline else "")
+
+            # Mode d'emploi complet de la connexion SSH avec la clé trouvée.
+            howto = (
+                "— Connexion SSH avec cette clé —\n"
+                "1) Enregistrer la clé ci-dessus dans un fichier, ex. cle_trouvee\n"
+                "2) chmod 600 cle_trouvee\n"
+                f"3) ssh -i cle_trouvee <utilisateur>@{host}{note_host}\n"
+                "   Utilisateurs fréquents à tester : root, ubuntu, admin, deploy, git, ec2-user\n"
+                "   Port non standard éventuel : ssh -i cle_trouvee -p <port> <utilisateur>@" + host + "\n"
+                f"4) {enc_hint}\n"
+                "   (Audit autorisé uniquement — sur vos systèmes ou avec autorisation écrite.)"
+            )
+
+            evidence = (
+                f"Clé {info['type']} {enc_txt} — empreinte SHA-256 : {fp}\n\n"
+                "— Clé privée trouvée (contenu intégral) —\n"
+                f"{full_block}\n\n"
+                f"{howto}"
+            )
+
             vulns.append(Vulnerability(
                 id=f"SSHKEY-PRIVATE-{fp[:8].upper()}",
                 name=f"Clé privée SSH exposée ({info['type']}, {enc_txt})",
                 description=f"Une clé privée SSH ({info['type']}) est {where}. Un attaquant qui "
-                            "la récupère peut tenter de se connecter en SSH au serveur. "
+                            "la récupère peut se connecter en SSH au serveur. "
                             "C'est l'une des expositions les plus critiques.",
                 severity=sev, cvss=cvss, url=src_url,
                 category='exposed_ssh_private_key', confidence=conf,
-                evidence=(f"Clé {info['type']} {enc_txt} — empreinte SHA-256 : {fp} "
-                          f"(contenu non divulgué)."),
+                evidence=evidence,
+                payload=full_block,          # clé complète, pour rejouer l'exploitation
                 solution=sol,
+                metadata={'private_key': full_block, 'fingerprint': fp,
+                          'encrypted': enc, 'key_type': info['type'],
+                          'ssh_host': host, 'connect_howto': howto},
                 references=[
                     "https://owasp.org/www-project-web-security-testing-guide/",
                     "https://cwe.mitre.org/data/definitions/522.html",

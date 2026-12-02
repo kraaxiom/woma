@@ -65,7 +65,30 @@ input:focus,select:focus{border-color:var(--green3)}
 .term-input-line{display:flex;align-items:center;padding:4px 14px 8px;flex-shrink:0}
 .term-matrix{width:0;flex-shrink:0;overflow:hidden;border-left:0 solid var(--border);background:#000;transition:width .25s ease,border-width .25s ease}
 .term-matrix.scanning{width:380px;border-left-width:1px}
+.term-matrix.exch{width:460px;border-left-width:1px;overflow:hidden}
 .term-matrix canvas{display:block;width:100%;height:100%}
+.term-matrix.exch canvas{display:none}
+.term-exchanges{display:none;width:100%;height:100%;flex-direction:column;background:#06090d;color:#c9d4e0;font-size:11px}
+.term-matrix.exch .term-exchanges{display:flex}
+.exch-head{flex-shrink:0;padding:8px 10px;border-bottom:1px solid #16202b;background:#0a1118}
+.exch-head .t{color:var(--green);font-weight:700;font-size:12px}
+.exch-head .sub{color:#8b949e;margin-top:2px;word-break:break-all}
+.exch-head .x{float:right;cursor:pointer;color:#8b949e;font-weight:700;padding:0 4px}
+.exch-head .x:hover{color:#ff6b6b}
+.exch-head .alllink{color:#00f0ff;cursor:pointer;font-size:10px}
+.exch-list{flex:1;overflow:auto;padding:6px 8px}
+.exch-item{border:1px solid #16202b;border-radius:6px;margin-bottom:6px;overflow:hidden}
+.exch-item .r{padding:6px 8px;cursor:pointer;display:flex;gap:6px;align-items:baseline}
+.exch-item .r:hover{background:#0c141c}
+.exch-m{color:#8a93a6;font-weight:700;min-width:46px}
+.exch-u{color:#d8dce6;word-break:break-all;flex:1}
+.exch-s{font-weight:700}
+.exch-s.ok{color:#4dff9d}.exch-s.warn{color:#ffd24d}.exch-s.err{color:#ff6b6b}
+.exch-meta{color:#6b7684;font-size:10px;padding:0 8px 6px}
+.exch-det{display:none;border-top:1px dashed #16202b;padding:6px 8px;background:#0a0f15}
+.exch-det.open{display:block}
+.exch-det pre{white-space:pre-wrap;word-break:break-word;margin:4px 0;color:#9fd0ff;font-size:10px}
+.exch-det .lbl{color:#8b949e;text-transform:uppercase;font-size:9px;letter-spacing:1px;margin-top:6px}
 
 /* Fenêtre de résumé post-scan (kra run) */
 .wm-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:2000}
@@ -97,6 +120,24 @@ input:focus,select:focus{border-color:var(--green3)}
 
 #gui-mode{flex:1;display:none;flex-direction:column;overflow:hidden}
 #gui-mode.visible{display:flex}
+#exchanges-mode{flex:1;display:none;flex-direction:column;overflow:hidden}
+#exchanges-mode.visible{display:flex}
+#exch-bar{flex-shrink:0;display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);background:#0a1118}
+#exch-bar .ti{color:var(--green);font-weight:700}
+#exch-bar button{background:#12202c;color:#c9d4e0;border:1px solid #1c2a38;border-radius:6px;padding:6px 12px;cursor:pointer;font-family:inherit;font-size:12px}
+#exch-bar button:hover{border-color:var(--green);color:var(--green)}
+#exch-split{flex:1;display:flex;overflow:hidden}
+#exch-sessions{width:320px;flex-shrink:0;border-right:1px solid var(--border);overflow:auto;background:#06090d}
+#exch-detail{flex:1;overflow:auto;padding:12px 16px;background:#070b10}
+.exch-sess{padding:10px 12px;border-bottom:1px solid #121b24;cursor:pointer}
+.exch-sess:hover{background:#0c141c}
+.exch-sess.active{background:#10202c;border-left:3px solid var(--green)}
+.exch-sess .l{color:#d8dce6;font-weight:600;font-size:12px}
+.exch-sess .s{color:#8b949e;font-size:10px;margin-top:3px;word-break:break-all}
+.exch-sess .c{color:#00f0ff;font-size:10px;margin-top:2px}
+#exch-detail .dhead{color:var(--green);font-weight:700;font-size:14px;margin-bottom:4px}
+#exch-detail .dsub{color:#8b949e;font-size:12px;margin-bottom:2px;word-break:break-all}
+#exch-detail .empty{color:#6b7684;padding:30px;text-align:center}
 
 #gui-cmdbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap}
 #gui-cmdbar label{color:var(--gray);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px}
@@ -337,6 +378,7 @@ input:focus,select:focus{border-color:var(--green3)}
  </div>
  <button class="tb-btn active" id="btn-terminal" onclick="window.switchMode('terminal')">&#9632; Terminal</button>
  <button class="tb-btn" id="btn-gui" onclick="window.switchMode('gui')">&#9637; Graphique</button>
+ <button class="tb-btn" id="btn-exchanges" onclick="window.switchMode('exchanges')">&#8644; Historique d'échange</button>
  <div class="tb-sep"></div>
  <button class="tb-btn" id="btn-settings" onclick="window.togglePanel('settings')">&#9881; Config</button>
  <button class="tb-btn" id="btn-history" onclick="window.togglePanel('history')">&#128203; Rapports <span class="badge" id="hist-badge" style="display:none">0</span></button>
@@ -408,6 +450,19 @@ input:focus,select:focus{border-color:var(--green3)}
      <div class="detail-section"><div class="detail-label">Duree</div><div class="detail-value" id="det-duration">-</div></div>
     </div>
    </div>
+  </div>
+ </div>
+
+ <div id="exchanges-mode">
+  <div id="exch-bar">
+   <span class="ti">&#8644; Historique des échanges entre les deux serveurs</span>
+   <button onclick="window.buildExchangesView()">Rafraîchir</button>
+   <button onclick="window.clearExchanges()">Vider l'historique</button>
+   <span id="exch-count" style="color:#6b7684;font-size:11px"></span>
+  </div>
+  <div id="exch-split">
+   <div id="exch-sessions"></div>
+   <div id="exch-detail"><div class="empty">Sélectionnez une commande à gauche pour voir les échanges requête/réponse.</div></div>
   </div>
  </div>
 
@@ -1012,6 +1067,11 @@ window.Terminal = function(id){
     self.matrixEl.className = "term-matrix";
     self.matrixCanvas = document.createElement("canvas");
     self.matrixEl.appendChild(self.matrixCanvas);
+    // Panneau des échanges (apparaît à la fin d'une commande réseau, à la place
+    // de la pluie binaire) : montre ce que les deux serveurs se sont échangé.
+    self.exchEl = document.createElement("div");
+    self.exchEl.className = "term-exchanges";
+    self.matrixEl.appendChild(self.exchEl);
 
     self.container.appendChild(self.mainEl);
     self.container.appendChild(self.matrixEl);
@@ -1026,9 +1086,62 @@ Object.defineProperty(window.Terminal.prototype, "busy", {
     get: function(){ return this._busy; },
     set: function(v){
         this._busy = v;
-        if(v) this.startMatrixRain(); else this.stopMatrixRain();
+        if(v){
+            // Mémorise la session d'échanges la plus récente AVANT la commande,
+            // pour savoir si la commande en crée une nouvelle (sinon on ne montre rien).
+            var self = this;
+            this._exchBaseline = null;
+            fetch('/api/exchanges/list').then(function(r){ return r.json(); })
+                .then(function(j){ self._exchBaseline = (j.sessions && j.sessions[0]) ? j.sessions[0].id : null; })
+                .catch(function(){});
+            this.hideExchangePanel();
+            this.startMatrixRain();
+        } else {
+            this.stopMatrixRain();
+            var self2 = this;
+            // Laisse le serveur clore la session (after_request) avant de l'afficher.
+            setTimeout(function(){ self2.afterCommandExchanges(); }, 200);
+        }
     }
 });
+
+// À la fin d'une commande : si elle a généré une NOUVELLE session d'échanges,
+// l'afficher dans le panneau de droite (à la place de la pluie binaire).
+window.Terminal.prototype.afterCommandExchanges = function(){
+    var self = this;
+    fetch('/api/exchanges/list').then(function(r){ return r.json(); })
+        .then(function(j){
+            var s = (j.sessions || [])[0];
+            if(!s || !s.count || s.id === self._exchBaseline){ self.hideExchangePanel(); return; }
+            return fetch('/api/exchanges/get?id=' + encodeURIComponent(s.id))
+                .then(function(r){ return r.json(); })
+                .then(function(sess){ if(sess && sess.exchanges) self.renderExchangePanel(sess); });
+        })
+        .catch(function(){ self.hideExchangePanel(); });
+};
+
+window.Terminal.prototype.hideExchangePanel = function(){
+    this.matrixEl.classList.remove("exch");
+    this.exchEl.innerHTML = "";
+};
+
+window.Terminal.prototype.renderExchangePanel = function(sess){
+    var self = this;
+    this.matrixEl.classList.remove("scanning");
+    this.matrixEl.classList.add("exch");
+    this.exchEl.innerHTML = window.exchPanelHtml(sess);
+    // Dépliage des détails + lien vers l'historique complet.
+    this.exchEl.querySelectorAll(".exch-item .r").forEach(function(row){
+        row.addEventListener("click", function(){
+            var d = row.parentNode.querySelector(".exch-det");
+            if(d) d.classList.toggle("open");
+        });
+    });
+    var x = this.exchEl.querySelector(".exch-head .x");
+    if(x) x.addEventListener("click", function(){ self.hideExchangePanel(); });
+    var all = this.exchEl.querySelector(".exch-head .alllink");
+    if(all) all.addEventListener("click", function(){ window.switchMode('exchanges'); });
+};
 
 window.Terminal.prototype.startMatrixRain = function(){
     var self = this;
@@ -2928,8 +3041,28 @@ window.Terminal.prototype.renderFindings = function(vs, source){
         if(v.url)         self.addLine('<span class="cg2">│ </span><span class="cw">Cible     : </span><span class="cc">'+window.esc(v.url)+'</span>');
         if(v.description) self.addLine('<span class="cg2">│ </span><span class="cw">Détail    : </span><span class="cgr">'+window.esc(v.description)+'</span>');
         if(v.parameter)   self.addLine('<span class="cg2">│ </span><span class="cw">Paramètre : </span><span class="cy">'+window.esc(v.parameter)+'</span>');
-        if(v.payload)     self.addLine('<span class="cg2">│ </span><span class="cw">Charge    : </span><span class="cy">'+window.esc(String(v.payload))+'</span>');
-        if(v.evidence)    self.addLine('<span class="cg2">│ </span><span class="cw">Preuve    : </span><span class="cy">'+window.esc(v.evidence)+'</span>');
+        if(v.payload){
+            if(String(v.payload).indexOf('\n') >= 0){
+                self.addLine('<span class="cg2">│ </span><span class="cw">Charge    :</span>');
+                String(v.payload).split('\n').forEach(function(ln){
+                    self.addLine('<span class="cg2">│ </span><span class="cy" style="white-space:pre-wrap">'+window.esc(ln)+'</span>');
+                });
+            } else {
+                self.addLine('<span class="cg2">│ </span><span class="cw">Charge    : </span><span class="cy">'+window.esc(String(v.payload))+'</span>');
+            }
+        }
+        if(v.evidence){
+            if(String(v.evidence).indexOf('\n') >= 0){
+                // Preuve multi-ligne (ex. clé SSH complète + mode d'emploi) : on
+                // préserve les sauts de ligne pour que tout reste lisible et copiable.
+                self.addLine('<span class="cg2">│ </span><span class="cw">Preuve    :</span>');
+                String(v.evidence).split('\n').forEach(function(ln){
+                    self.addLine('<span class="cg2">│ </span><span class="cy" style="white-space:pre-wrap">'+window.esc(ln)+'</span>');
+                });
+            } else {
+                self.addLine('<span class="cg2">│ </span><span class="cw">Preuve    : </span><span class="cy">'+window.esc(v.evidence)+'</span>');
+            }
+        }
         if(v.cve)         self.addLine('<span class="cg2">│ </span><span class="cw">CVE       : </span><span class="co b">'+window.esc(v.cve)+'</span>');
         if(v.solution)    self.addLine('<span class="cg2">│ </span><span class="cw">Correctif : </span><span class="cg">'+window.esc(v.solution)+'</span>');
         if(v.references && v.references.length){
@@ -6461,22 +6594,31 @@ document.addEventListener("click", function(e){
 window.switchMode = function(mode){
     var termMode = document.getElementById("terminal-mode");
     var guiMode = document.getElementById("gui-mode");
+    var exchMode = document.getElementById("exchanges-mode");
+
+    // Réinitialise toutes les vues, puis active la demandée.
+    termMode.classList.add("hidden");
+    guiMode.classList.remove("visible");
+    if(exchMode) exchMode.classList.remove("visible");
 
     if(mode === "terminal"){
         termMode.classList.remove("hidden");
-        guiMode.classList.remove("visible");
-    } else {
-        termMode.classList.add("hidden");
+    } else if(mode === "gui"){
         guiMode.classList.add("visible");
         // L'utilisateur ouvre la vue graphique : on efface la pastille de nouveauté
         // et on rafraîchit les vulnérabilités (constats remontés depuis le terminal).
         var dot = document.getElementById("gui-dirty");
         if(dot && dot.parentNode) dot.parentNode.removeChild(dot);
         if(typeof window.renderVulns === "function") window.renderVulns();
+    } else if(mode === "exchanges"){
+        if(exchMode) exchMode.classList.add("visible");
+        if(typeof window.buildExchangesView === "function") window.buildExchangesView();
     }
 
     document.getElementById("btn-terminal").classList.toggle("active", mode === "terminal");
     document.getElementById("btn-gui").classList.toggle("active", mode === "gui");
+    var be = document.getElementById("btn-exchanges");
+    if(be) be.classList.toggle("active", mode === "exchanges");
 
     if(mode === "terminal"){
         var term = null;
@@ -6485,6 +6627,76 @@ window.switchMode = function(mode){
         }
         if(term) term.input.focus();
     }
+};
+
+// ===== VUE HISTORIQUE DES ÉCHANGES =====
+window._exchSelectedId = null;
+window.buildExchangesView = function(){
+    var list = document.getElementById("exch-sessions");
+    var cnt = document.getElementById("exch-count");
+    if(!list) return;
+    fetch('/api/exchanges/list').then(function(r){ return r.json(); }).then(function(j){
+        var sessions = j.sessions || [];
+        if(cnt) cnt.textContent = sessions.length + ' session(s) en mémoire';
+        if(!sessions.length){
+            list.innerHTML = '<div class="empty" style="padding:20px;color:#6b7684;font-size:11px">Aucun échange pour l\'instant. Lancez une commande ou un scan.</div>';
+            document.getElementById("exch-detail").innerHTML = '<div class="empty">Aucune commande enregistrée.</div>';
+            return;
+        }
+        list.innerHTML = sessions.map(function(s){
+            var when = new Date(s.started*1000).toLocaleTimeString();
+            var leak = (s.anonymizing === false) ? ' · IP réelle' : '';
+            return '<div class="exch-sess'+(s.id===window._exchSelectedId?' active':'')+'" data-id="'+s.id+'">'
+                + '<div class="l">'+window.esc(s.label)+'</div>'
+                + '<div class="s">'+window.esc(s.target||'—')+'</div>'
+                + '<div class="c">'+s.count+' échange(s) · '+window.esc(when)+' · '+window.esc(s.mode_label||'—')+leak+'</div>'
+                + '</div>';
+        }).join('');
+        list.querySelectorAll(".exch-sess").forEach(function(el){
+            el.addEventListener("click", function(){ window.openExchangeSession(el.getAttribute("data-id")); });
+        });
+        // Sélectionne la session courante ou la plus récente.
+        var sel = window._exchSelectedId && sessions.some(function(s){return s.id===window._exchSelectedId;})
+            ? window._exchSelectedId : sessions[0].id;
+        window.openExchangeSession(sel);
+    }).catch(function(){
+        list.innerHTML = '<div class="empty" style="padding:20px;color:#ff6b6b;font-size:11px">Erreur de chargement.</div>';
+    });
+};
+
+window.openExchangeSession = function(id){
+    window._exchSelectedId = id;
+    var list = document.getElementById("exch-sessions");
+    if(list) list.querySelectorAll(".exch-sess").forEach(function(el){
+        el.classList.toggle("active", el.getAttribute("data-id") === id);
+    });
+    var det = document.getElementById("exch-detail");
+    fetch('/api/exchanges/get?id='+encodeURIComponent(id)).then(function(r){ return r.json(); }).then(function(s){
+        if(!s || !s.exchanges){ det.innerHTML = '<div class="empty">Session introuvable.</div>'; return; }
+        var m = s.meta || {};
+        var leak = (m.anonymizing === false) ? ' <span style="color:#ff6b6b">— IP réelle exposée</span>' : '';
+        var head = '<div class="dhead">'+window.esc(s.label||'')+'</div>'
+            + '<div class="dsub">Cible : '+window.esc(s.target||'—')+'</div>'
+            + '<div class="dsub">Voie de sortie : '+window.esc(m.mode_label||'—')+leak+'</div>'
+            + '<div class="dsub">'+s.exchanges.length+' échange(s) — cliquez une ligne pour voir en-têtes et corps</div>'
+            + '<div style="height:10px"></div>';
+        var items = s.exchanges.map(function(e){ return window.exchItemHtml(e, false); }).join('');
+        det.innerHTML = head + items;
+        det.querySelectorAll(".exch-item .r").forEach(function(row){
+            row.addEventListener("click", function(){
+                var d = row.parentNode.querySelector(".exch-det");
+                if(d) d.classList.toggle("open");
+            });
+        });
+    }).catch(function(){ det.innerHTML = '<div class="empty">Erreur de chargement.</div>'; });
+};
+
+window.clearExchanges = function(){
+    fetch('/api/exchanges/clear', {method:'POST', headers:{'Content-Type':'application/json'}})
+        .then(function(r){ return r.json(); })
+        .then(function(){ window._exchSelectedId = null; window.buildExchangesView();
+            if(window.toast) window.toast("Historique des échanges vidé", "success"); })
+        .catch(function(){});
 };
 
 // ===== SIDE PANELS =====
@@ -7083,6 +7295,16 @@ window.renderVulns = function(){
 window.vulnDetailHtml = function(v, color){
     function row(label, val, valColor){
         if(val == null || val === '') return '';
+        // Valeur multi-ligne (ex. clé SSH complète + mode d'emploi) : bloc monospace
+        // qui préserve les sauts de ligne, sélectionnable et copiable.
+        if(String(val).indexOf('\n') >= 0){
+            return '<div style="margin:6px 0">'
+                 + '<div style="color:#8b949e;font-size:12px;margin-bottom:4px">' + label + '</div>'
+                 + '<pre style="color:' + (valColor||'#d8dce6') + ';font-size:11px;white-space:pre-wrap;'
+                 + 'word-break:break-word;background:#0b0f14;border:1px solid #1c2530;border-radius:6px;'
+                 + 'padding:8px;margin:0;max-height:320px;overflow:auto;user-select:text">'
+                 + window.esc(String(val)) + '</pre></div>';
+        }
         return '<div style="margin:4px 0;display:flex;gap:10px">'
              + '<span style="color:#8b949e;min-width:110px;font-size:12px">' + label + '</span>'
              + '<span style="color:' + (valColor||'#d8dce6') + ';font-size:12px;word-break:break-word">' + window.esc(String(val)) + '</span></div>';
@@ -7116,6 +7338,64 @@ window.vulnDetailHtml = function(v, color){
     if(v.source) h += row('Source', v.source);
     h += '</div>';
     return h;
+};
+
+// ===== JOURNAL DES ÉCHANGES — constructeurs HTML partagés =====
+window.fmtBytes = function(n){
+    if(n == null) return '';
+    if(n < 1024) return n + ' o';
+    if(n < 1024*1024) return (n/1024).toFixed(1) + ' Ko';
+    return (n/1048576).toFixed(1) + ' Mo';
+};
+
+// Un échange (requête envoyée + réponse reçue), avec détail dépliable.
+window.exchItemHtml = function(e, expanded){
+    var esc = window.esc;
+    var st = e.status;
+    var cls = e.error ? 'err' : (st>=500?'err':(st>=400?'warn':(st>=200?'ok':'warn')));
+    var statusTxt = e.error ? ('ÉCHEC ('+e.error+')') : (st!=null ? st : '—');
+    var meta = [];
+    if(e.via) meta.push(e.via);
+    if(e.resp_size!=null) meta.push(window.fmtBytes(e.resp_size));
+    if(e.duration_ms!=null) meta.push(e.duration_ms+' ms');
+    function hdr(obj){
+        var ks = Object.keys(obj||{});
+        if(!ks.length) return '(aucun)';
+        return ks.map(function(k){ return esc(k)+': '+esc(String(obj[k])); }).join('\n');
+    }
+    var det = '<div class="exch-det'+(expanded?' open':'')+'">'
+        + '<div class="lbl">&#8594; En-t&ecirc;tes envoy&eacute;s (ce qui sort de votre serveur)</div><pre>'+hdr(e.req_headers)+'</pre>'
+        + (e.req_body ? ('<div class="lbl">&#8594; Corps envoy&eacute;</div><pre>'+esc(e.req_body)+'</pre>') : '')
+        + '<div class="lbl">&#8592; R&eacute;ponse re&ccedil;ue</div><pre>'+esc(String(statusTxt))
+            +(e.resp_size!=null?('  &middot;  '+window.fmtBytes(e.resp_size)):'')
+            +(e.duration_ms!=null?('  &middot;  '+e.duration_ms+' ms'):'')+'</pre>'
+        + (Object.keys(e.resp_headers||{}).length ? ('<div class="lbl">&#8592; En-t&ecirc;tes re&ccedil;us</div><pre>'+hdr(e.resp_headers)+'</pre>') : '')
+        + (e.resp_snippet ? ('<div class="lbl">&#8592; Extrait de r&eacute;ponse</div><pre>'+esc(String(e.resp_snippet).slice(0,1500))+'</pre>') : '')
+        + '</div>';
+    return '<div class="exch-item"><div class="r">'
+        + '<span class="exch-m">'+esc(e.method||'')+'</span>'
+        + '<span class="exch-u">'+esc(e.url||'')+'</span>'
+        + '<span class="exch-s '+cls+'">'+esc(String(statusTxt))+'</span></div>'
+        + '<div class="exch-meta">'+esc(meta.join('  ·  '))+'</div>'
+        + det + '</div>';
+};
+
+// En-tête + liste compacte pour le panneau de droite du terminal.
+window.exchPanelHtml = function(sess){
+    var esc = window.esc;
+    var m = sess.meta || {};
+    var anon = m.mode_label || '—';
+    var leak = (m.anonymizing === false) ? ' — IP réelle exposée' : '';
+    var head = '<div class="exch-head"><span class="x" title="Fermer">&#10005;</span>'
+        + '<div class="t">&#8644; Échanges — '+esc(sess.label||'')+'</div>'
+        + '<div class="sub">Cible : '+esc(sess.target||'—')+'</div>'
+        + '<div class="sub">Voie de sortie : '+esc(anon)+leak+'</div>'
+        + '<div class="sub">'+(sess.exchanges.length)+' échange(s) &middot; <span class="alllink">voir tout l\'historique</span></div>'
+        + '</div>';
+    var list = '<div class="exch-list">'
+        + sess.exchanges.map(function(e){ return window.exchItemHtml(e, false); }).join('')
+        + '</div>';
+    return head + list;
 };
 
 window.renderHeatmap = function(){
