@@ -138,6 +138,19 @@ input:focus,select:focus{border-color:var(--green3)}
 #exch-detail .dhead{color:var(--green);font-weight:700;font-size:14px;margin-bottom:4px}
 #exch-detail .dsub{color:#8b949e;font-size:12px;margin-bottom:2px;word-break:break-all}
 #exch-detail .empty{color:#6b7684;padding:30px;text-align:center}
+.woma-modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999}
+.woma-modal{background:#0c131b;border:1px solid #1c2a38;border-radius:12px;max-width:460px;width:92%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.woma-modal h3{color:var(--green);font-size:16px;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.woma-modal .ver{color:#c9d4e0;font-size:13px;margin:4px 0}
+.woma-modal .ver b{color:#00f0ff}
+.woma-modal .notes{color:#8b949e;font-size:12px;background:#070c12;border:1px solid #16202b;border-radius:6px;padding:8px 10px;margin:10px 0;white-space:pre-wrap;max-height:160px;overflow:auto}
+.woma-modal .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+.woma-modal button{font-family:inherit;font-size:13px;border-radius:7px;padding:8px 16px;cursor:pointer;border:1px solid #1c2a38}
+.woma-modal .later{background:transparent;color:#c9d4e0}
+.woma-modal .later:hover{border-color:#8b949e}
+.woma-modal .now{background:var(--green);color:#04120a;border-color:var(--green);font-weight:700}
+.woma-modal .now:hover{filter:brightness(1.1)}
+.woma-modal .st{color:#8b949e;font-size:12px;margin-top:10px;min-height:16px}
 
 #gui-cmdbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap}
 #gui-cmdbar label{color:var(--gray);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px}
@@ -7398,6 +7411,65 @@ window.exchPanelHtml = function(sess){
     return head + list;
 };
 
+// ===== MISE À JOUR AUTOMATIQUE =====
+window.checkForUpdate = function(){
+    // Évite de re-proposer la même version plusieurs fois dans la session.
+    fetch('/api/update/check').then(function(r){ return r.json(); }).then(function(j){
+        if(!j || !j.update_available) return;
+        try {
+            if(sessionStorage.getItem('woma_update_skip') === j.latest) return;
+        } catch(e){}
+        window.showUpdateModal(j);
+    }).catch(function(){});
+};
+
+window.showUpdateModal = function(info){
+    var esc = window.esc;
+    var ov = document.createElement('div');
+    ov.className = 'woma-modal-ov';
+    ov.innerHTML =
+        '<div class="woma-modal">'
+      + '<h3>&#8679; Mise à jour disponible</h3>'
+      + '<div class="ver">Version installée : <b>'+esc(info.current||'')+'</b> &rarr; nouvelle version : <b>'+esc(info.latest||'')+'</b></div>'
+      + (info.date ? '<div class="ver" style="color:#8b949e">Publiée le '+esc(info.date)+'</div>' : '')
+      + (info.notes ? '<div class="notes">'+esc(info.notes)+'</div>' : '')
+      + '<div class="st" id="upd-st"></div>'
+      + '<div class="acts">'
+      + '<button class="later" id="upd-later">Plus tard</button>'
+      + '<button class="now" id="upd-now">Mettre à jour maintenant</button>'
+      + '</div></div>';
+    document.body.appendChild(ov);
+
+    function close(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }
+    ov.querySelector('#upd-later').addEventListener('click', function(){
+        try { sessionStorage.setItem('woma_update_skip', info.latest || ''); } catch(e){}
+        close();
+    });
+    ov.querySelector('#upd-now').addEventListener('click', function(){
+        var st = ov.querySelector('#upd-st');
+        var now = ov.querySelector('#upd-now');
+        var later = ov.querySelector('#upd-later');
+        now.disabled = true; later.disabled = true;
+        st.textContent = 'Téléchargement de l\'installateur et vérification de l\'empreinte…';
+        fetch('/api/update/download', {method:'POST', headers:{'Content-Type':'application/json'}})
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if(res.error){
+                    st.innerHTML = '<span style="color:#ff6b6b">'+window.esc(res.error)+'</span>';
+                    now.disabled = false; later.disabled = false;
+                    return;
+                }
+                st.innerHTML = '<span style="color:#4dff9d">Installateur lancé'
+                    + (res.verified ? ' (empreinte vérifiée)' : '')
+                    + '. Suivez l\'installation ; WOMA va se fermer.</span>';
+            })
+            .catch(function(){
+                st.innerHTML = '<span style="color:#ff6b6b">Mise à jour impossible (réseau).</span>';
+                now.disabled = false; later.disabled = false;
+            });
+    });
+};
+
 window.renderHeatmap = function(){
     var c = document.getElementById("heat-content");
     if (!c) return;
@@ -7598,6 +7670,11 @@ async function initWOMA() {
     setTimeout(function(){
         window.buildConfigPanel();
     }, 500);
+
+    // Vérification des mises à jour (ne bloque pas le démarrage)
+    setTimeout(function(){
+        if(typeof window.checkForUpdate === "function") window.checkForUpdate();
+    }, 1500);
 }
 
 // Lancer l'initialisation quand la page est chargée

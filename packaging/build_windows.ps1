@@ -22,7 +22,7 @@ $python = Join-Path $root '.venv\Scripts\python.exe'
 if (-not (Test-Path $python)) { throw "Environnement .venv introuvable." }
 if (-not (Test-Path (Join-Path $root 'vendor\tor\tor.exe'))) { throw "vendor\tor\tor.exe manquant : lancez packaging\fetch_tor.ps1 (téléchargement + vérification GPG)." }
 
-$version = '1.0.0.0'
+$version = '1.1.0.0'
 
 $nuitkaArgs = @(
     '-m', 'nuitka',

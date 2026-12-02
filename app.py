@@ -640,10 +640,11 @@ def index():
 @app.route('/api/test', methods=['GET'])
 def api_test():
     """Test de connexion API"""
+    from config.version import WOMA_VERSION
     return jsonify({
         "status": "ok",
         "message": "WOMA API is running",
-        "version": "1.0.0",
+        "version": WOMA_VERSION,
         "base_dir": str(BASE_DIR),
         "orchestrator_ready": orchestrator is not None,
         "scanners": {
@@ -3760,6 +3761,35 @@ def api_exchanges_clear():
     from core import exchange_log
     n = exchange_log.clear()
     return jsonify({'cleared': n})
+
+
+# ====================================================================== #
+#  Mise à jour automatique (mode Desktop)
+# ====================================================================== #
+@app.route('/api/update/check', methods=['GET'])
+def api_update_check():
+    """Vérifie si une nouvelle version de WOMA est disponible (manifeste officiel)."""
+    from core import updater
+    try:
+        return jsonify(updater.check(config))
+    except Exception as e:
+        logger.debug(f"update/check : {type(e).__name__}")
+        return jsonify({'update_available': False, 'error': 'Vérification impossible.'})
+
+
+@app.route('/api/update/download', methods=['POST'])
+def api_update_download():
+    """Télécharge l'installateur de la dernière version, vérifie son empreinte,
+    puis le lance (l'installateur ferme WOMA et remplace les fichiers)."""
+    from core import updater
+    try:
+        result = updater.download_and_launch(config)
+    except Exception as e:
+        logger.warning(f"update/download : {type(e).__name__}")
+        return jsonify({'error': 'Mise à jour impossible.'}), 502
+    if result.get('error'):
+        return jsonify(result), 400
+    return jsonify(result)
 
 
 @app.route('/api/config', methods=['GET', 'POST'])

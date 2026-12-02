@@ -111,6 +111,12 @@ def load_config(config_path: str = None) -> Dict[str, Any]:
                 "strategy": "cascade"  # "cascade" (toutes en série) ou "rotate" (une par requête)
             }
         },
+        "update": {                    # Mise à jour automatique (mode Desktop)
+            "enabled": True,
+            "check_on_start": True,    # vérifier au démarrage et proposer la mise à jour
+            # Manifeste publié sur le site officiel (JSON : version, url, sha256, size, notes)
+            "manifest_url": "https://woma.kraaxiom.site/telechargements/latest.json"
+        },
         "network": {
             "source_ip": "auto",
             "spoof_ip": False,  # Désactiver le spoofing par défaut sur Windows
