@@ -1657,7 +1657,12 @@ window.Terminal.prototype.exec = async function(raw){
         return;
     }
     if(c === "anon" || c === "anonymity" || c === "anon-check" || c === "myip"){
-        await self.anonCheck((nonopts[0] || "").toLowerCase());
+        var asub = (nonopts[0] || "").toLowerCase();
+        if(asub === "mode" || asub === "country" || asub === "rotate" || asub === "countries" || asub === "status"){
+            await self.anonControl(input);
+        } else {
+            await self.anonCheck(asub);
+        }
         return;
     }
     if(c === "auth"){
@@ -1873,7 +1878,10 @@ window.Terminal.prototype.showHelp = function(){
         ["  data-vuln <url>      Recherche injection SQL (error/bool/  ","white"],
         ["       temporel calibres) - aucune extraction de donnees      ","white"],
         ["  anon                  Vérifier l'anonymat (IP sortie/Tor) ","white"],
-        ["  anon off / anon on    Désactiver / réactiver Tor          ","white"],
+        ["  anon off / anon on    Désactiver / réactiver l'anonymat    ","white"],
+        ["  anon mode <t|p|s|c|d> tor|proxy|ssh|chain|direct           ","white"],
+        ["  anon country <CC>     Pays de sortie (ex. FR) + cohérence  ","white"],
+        ["  anon rotate           Nouveau circuit Tor (nouvelle IP)    ","white"],
         ["  auth <hote> cookie <chaine>   Session d'audit AUTHENTIFIE ","white"],
         ["  auth <hote> bearer <jeton>    (auditer les zones protegees)","white"],
         ["       auth / auth clear        Afficher / effacer la session","white"],
@@ -3414,6 +3422,89 @@ window.Terminal.prototype.portSessionInput = async function(line){
 };
 
 // ===== VÉRIFICATION / BASCULE D'ANONYMAT =====
+// ===== MODES D'ANONYMAT (kra anon mode/country/rotate/countries/status) =====
+window.Terminal.prototype.anonControl = async function(input){
+    var self = this;
+    var toks = String(input).replace(/^\s*kra\s+(anon|anonymity)\s*/i, '').trim().split(/\s+/).filter(Boolean);
+    var sub = (toks[0] || '').toLowerCase();
+    function flag(name){ var f = toks.filter(function(t){ return t.indexOf('--'+name+'=')===0; })[0]; return f ? f.substring(('--'+name+'=').length) : null; }
+    function has(name){ return toks.indexOf('--'+name) >= 0; }
+
+    try {
+        if(sub === "status"){
+            var s = await fetch('/api/anon-mode').then(function(r){ return r.json(); });
+            self.addLine('<span class="cc b">MODE D\'ANONYMAT</span>');
+            self.addLine('<span class="cw">Mode    : </span><span class="cg b">'+window.esc(s.mode)+'</span>');
+            if(s.exit_country) self.addLine('<span class="cw">Pays    : </span><span class="cy">'+window.esc(s.exit_country)+'</span>');
+            self.addLine('<span class="cw">Rotation: </span>'+(s.rotate_per_scan?'activée':'désactivée')+'  <span class="cw">Cohérence: </span>'+(s.coherence?'oui':'non'));
+            if(s.mode==='proxy' && s.proxy_url) self.addLine('<span class="cw">Proxy   : </span><span class="cc">'+window.esc(s.proxy_url)+'</span>');
+            if(s.mode==='ssh') self.addLine('<span class="cw">SSH     : </span><span class="cc">'+window.esc((s.ssh.username||'')+'@'+(s.ssh.host||'?')+':'+s.ssh.port)+'</span>');
+            if(s.mode==='chain') self.addLine('<span class="cw">Chaîne  : </span><span class="cc">'+window.esc((s.chain.urls||[]).join(' → '))+'</span> ('+window.esc(s.chain.strategy)+')');
+            self.addLine('<span class="cgr">Modes : tor | proxy | ssh | chain | direct.  « kra anon » pour vérifier l\'IP de sortie.</span>');
+            self.addLine(''); return;
+        }
+        if(sub === "countries"){
+            var cs = await fetch('/api/anon-countries').then(function(r){ return r.json(); });
+            self.addLine('<span class="cc b">PAYS DE SORTIE DISPONIBLES ('+(cs.countries||[]).length+')</span>');
+            var line = (cs.countries||[]).map(function(c){ return c.code+' '+c.name; }).join('  ·  ');
+            self.addLine('<span class="cgr">'+window.esc(line)+'</span>');
+            self.addLine('<span class="cgr">Ex : kra anon country FR  |  kra anon mode tor --country=CI</span>');
+            self.addLine(''); return;
+        }
+        var payload = {};
+        if(sub === "rotate"){
+            payload = {rotate_now: true};
+            self.addLine('<span class="cgr">Renouvellement du circuit (nouvelle IP de sortie)...</span>');
+        } else if(sub === "country"){
+            var cc = (toks[1] || '').trim();
+            if(!cc){ self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra anon country &lt;CODE&gt; (ex. FR) ou « off »</span>'); self.addLine(''); return; }
+            payload = {exit_country: (cc.toLowerCase()==='off' ? '' : cc)};
+        } else if(sub === "mode"){
+            var mode = (toks[1] || '').toLowerCase();
+            if(['tor','proxy','ssh','chain','direct'].indexOf(mode) < 0){
+                self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra anon mode &lt;tor|proxy|ssh|chain|direct&gt; [options]</span>');
+                self.addLine('<span class="cgr">  proxy : --proxy=socks5://host:port</span>');
+                self.addLine('<span class="cgr">  ssh   : --ssh=user@host[:port] (--ssh-key=chemin | --ssh-pass=motdepasse)</span>');
+                self.addLine('<span class="cgr">  chain : --chain=socks5://h1:p1,http://h2:p2 [--rotate-pool]</span>');
+                self.addLine('<span class="cgr">  tor   : --country=FR [--rotate] (rotation par scan)</span>');
+                self.addLine(''); return;
+            }
+            payload = {mode: mode};
+            if(flag('country') !== null) payload.exit_country = (flag('country').toLowerCase()==='off'?'':flag('country'));
+            if(has('rotate')) payload.rotate_per_scan = true;
+            if(mode === 'proxy' && flag('proxy')) payload.proxy_url = flag('proxy');
+            if(mode === 'ssh'){
+                var sshspec = flag('ssh') || '';
+                var ssh = {};
+                if(sshspec.indexOf('@') > 0){
+                    var up = sshspec.split('@'); ssh.username = up[0];
+                    var hp = up[1].split(':'); ssh.host = hp[0]; if(hp[1]) ssh.port = parseInt(hp[1],10);
+                }
+                if(flag('ssh-key')) ssh.key_path = flag('ssh-key');
+                if(flag('ssh-pass')) ssh.password = flag('ssh-pass');
+                payload.ssh = ssh;
+            }
+            if(mode === 'chain'){
+                var urls = (flag('chain') || '').split(',').map(function(u){ return u.trim(); }).filter(Boolean);
+                payload.chain = {urls: urls, strategy: has('rotate-pool') ? 'rotate' : 'cascade'};
+            }
+        }
+        self.busy = true; window.setSBStatus("Application du mode...");
+        var res = await fetch('/api/anon-mode', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)}).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] '+window.esc(res.error)+'</span>'); }
+        else {
+            self.addLine('<span class="cg b">[OK] '+window.esc(res.message||'Appliqué.')+'</span>');
+            if(res.exit_country) self.addLine('<span class="cw">Pays de sortie : </span><span class="cy">'+window.esc(res.exit_country)+'</span>');
+            var cohe = (res.applied && res.applied.coherence) || {};
+            if(cohe.timezone) self.addLine('<span class="cgr">Cohérence : langue '+window.esc(cohe.languages||'')+' · fuseau '+window.esc(cohe.timezone)+' · '+window.esc(cohe.city||'')+'</span>');
+            var tor = (res.applied && res.applied.tor) || {};
+            if(tor.country && tor.country.error) self.addLine('<span class="cy">Note Tor : '+window.esc(tor.country.error)+'</span>');
+            self.addLine('<span class="cgr">Vérifiez avec « kra anon » (IP de sortie).</span>');
+        }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.setSBStatus("Pret");
+};
+
 window.Terminal.prototype.anonCheck = async function(sub){
     var self = this;
 
@@ -3457,6 +3548,10 @@ window.Terminal.prototype.anonCheck = async function(sub){
     await new Promise(function(r){ setTimeout(r, 30); });
     try {
         var d = await fetch('/api/anon-check', {method:'POST'}).then(function(r){ return r.json(); });
+        if(d.mode){
+            self.addLine('<span class="cgr">  Mode         : </span><span class="cc b">' + window.esc(d.mode_label || d.mode) + '</span>'
+                + (d.exit_country_target ? ' <span class="cgr">(pays visé '+window.esc(d.exit_country_target)+')</span>' : ''));
+        }
         if(d.blocked){
             self.addLine('<span class="cr b">[BLOQUÉ] Scan interdit — anonymat impossible</span>');
             self.addLine('<span class="cy">' + window.esc(d.reason || '') + '</span>');

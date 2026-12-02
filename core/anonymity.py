@@ -155,3 +155,32 @@ def resolve(config: Dict) -> Dict:
 
     return {'mode': mode, 'kind': 'direct', 'anonymizing': False,
             'error': f"Mode d'anonymat inconnu : {mode}", 'label': mode}
+
+
+def apply_identity(config: Dict, rotate: bool = False) -> Dict:
+    """Applique la cohérence d'identité et, en mode Tor, le pays de sortie + la
+    rotation de circuit. Mute `config` (langue/fuseau/GPS). Renvoie un résumé."""
+    anon = config.get('anonymity') or {}
+    mode = get_mode(config)
+    cc = (anon.get('exit_country') or '').strip()
+    out = {'mode': mode, 'country': cc.upper() if cc else '', 'tor': {}, 'coherence': {}}
+
+    # Cohérence langue/fuseau/GPS alignée sur le pays choisi
+    if cc and anon.get('coherence', True):
+        try:
+            from core.geo_coherence import apply_country
+            out['coherence'] = apply_country(config, cc)
+        except Exception as e:
+            out['coherence'] = {'error': f'{type(e).__name__}'}
+
+    # Tor : forcer le pays de sortie et/ou renouveler le circuit
+    if mode == 'tor':
+        try:
+            from core.tor_control import apply_exit_country, new_identity
+            if cc:
+                out['tor']['country'] = apply_exit_country(config, cc)
+            if rotate or anon.get('rotate_per_scan'):
+                out['tor']['rotate'] = new_identity(config)
+        except Exception as e:
+            out['tor']['error'] = f'{type(e).__name__}'
+    return out

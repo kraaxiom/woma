@@ -2916,11 +2916,116 @@ def api_anon_check():
                 await client.close()
 
         result = loop.run_until_complete(_check())
+        # Enrichissement : mode d'anonymat actif + pays visé (cohérence)
+        try:
+            from core.anonymity import resolve as _resolve_anon
+            spec = _resolve_anon(config)
+            result['mode'] = spec.get('mode')
+            result['mode_label'] = spec.get('label')
+            anon = config.get('anonymity', {}) or {}
+            result['exit_country_target'] = (anon.get('exit_country') or '').upper()
+            result['coherence'] = bool(anon.get('coherence', True))
+        except Exception:
+            pass
         return jsonify(result)
     except Exception as e:
         return jsonify({'anonymized': False, 'error': f"{type(e).__name__}: {e}"}), 500
     finally:
         loop.close()
+
+
+@app.route('/api/anon-countries', methods=['GET'])
+def api_anon_countries():
+    """Liste des pays de sortie disponibles (pour la cohérence d'identité)."""
+    try:
+        from core.geo_coherence import available_countries
+        return jsonify({'countries': available_countries()})
+    except Exception as e:
+        return jsonify({'countries': [], 'error': f'{type(e).__name__}'}), 500
+
+
+@app.route('/api/anon-mode', methods=['GET', 'POST'])
+def api_anon_mode():
+    """Lit ou change le MODE d'anonymat (tor/proxy/ssh/chain/direct) et ses
+    paramètres (proxy, ssh, chaîne, pays de sortie, rotation). Voir core/anonymity.py.
+    Les secrets (mot de passe SSH) ne sont jamais renvoyés."""
+    global config
+    from core.anonymity import MODES, get_mode, apply_identity
+
+    def _status():
+        anon = config.get('anonymity', {}) or {}
+        ssh = anon.get('ssh', {}) or {}
+        chain = anon.get('chain', {}) or {}
+        return {
+            'mode': get_mode(config),
+            'exit_country': (anon.get('exit_country') or '').upper(),
+            'rotate_per_scan': bool(anon.get('rotate_per_scan')),
+            'coherence': bool(anon.get('coherence', True)),
+            'proxy_url': config.get('proxy', {}).get('socks', '') or config.get('proxy', {}).get('http', ''),
+            'ssh': {'host': ssh.get('host', ''), 'port': ssh.get('port', 22),
+                    'username': ssh.get('username', ''), 'has_key': bool(ssh.get('key_path')),
+                    'has_password': bool(ssh.get('password'))},
+            'chain': {'urls': chain.get('urls', []), 'strategy': chain.get('strategy', 'cascade')},
+        }
+
+    if request.method == 'GET':
+        return jsonify(_status())
+
+    data = request.json or {}
+    mode = (data.get('mode') or get_mode(config)).lower()
+    if mode not in MODES:
+        return jsonify({'error': f"Mode inconnu. Choisissez : {', '.join(MODES)}."}), 400
+
+    anon = config.setdefault('anonymity', {})
+    anon['mode'] = mode
+    # proxy.enabled reste cohérent avec le mode (direct = pas d'anonymisation)
+    config.setdefault('proxy', {})['enabled'] = (mode != 'direct')
+
+    # Paramètres par mode
+    if 'exit_country' in data:
+        anon['exit_country'] = (data.get('exit_country') or '').strip()
+    if 'rotate_per_scan' in data:
+        anon['rotate_per_scan'] = bool(data.get('rotate_per_scan'))
+    if 'coherence' in data:
+        anon['coherence'] = bool(data.get('coherence'))
+    if mode == 'proxy' and data.get('proxy_url'):
+        url = data['proxy_url'].strip()
+        if '\n' in url or '\r' in url:
+            return jsonify({'error': 'URL de proxy invalide.'}), 400
+        if url.lower().startswith('socks'):
+            config['proxy']['socks'] = url
+        else:
+            config['proxy']['http'] = url
+    if mode == 'ssh' and isinstance(data.get('ssh'), dict):
+        s = data['ssh']
+        sshcfg = anon.setdefault('ssh', {})
+        for k in ('host', 'username', 'key_path'):
+            if k in s:
+                sshcfg[k] = str(s[k]).strip()
+        if 'port' in s:
+            try:
+                sshcfg['port'] = int(s['port'])
+            except (TypeError, ValueError):
+                pass
+        if 'password' in s:          # gardé en mémoire, jamais renvoyé ni journalisé
+            sshcfg['password'] = s['password']
+    if mode == 'chain' and isinstance(data.get('chain'), dict):
+        ch = data['chain']
+        chcfg = anon.setdefault('chain', {})
+        if 'urls' in ch and isinstance(ch['urls'], list):
+            chcfg['urls'] = [str(u).strip() for u in ch['urls'] if str(u).strip()]
+        if ch.get('strategy') in ('cascade', 'rotate'):
+            chcfg['strategy'] = ch['strategy']
+
+    # Appliquer la cohérence (langue/fuseau/GPS) + pays Tor (+ rotation immédiate si demandé)
+    applied = apply_identity(config, rotate=bool(data.get('rotate_now')))
+    try:
+        save_config(config)
+    except Exception as e:
+        logger.warning(f"anon-mode: persistance échouée: {e}")
+    logger.info(f"Mode d'anonymat → {mode}" + (f" (pays {anon.get('exit_country')})"
+                                               if anon.get('exit_country') else ''))
+    return jsonify({'message': f"Mode d'anonymat : {mode}.", 'applied': applied, **_status()})
 
 
 @app.route('/api/anon-toggle', methods=['POST'])
