@@ -41,61 +41,73 @@ def _hexdump(data: bytes, limit: int = 256) -> str:
     return '\n'.join(out)
 
 
+def proxy_url_from(config: Dict) -> Optional[str]:
+    """URL du proxy SOCKS si l'anonymat est actif (sinon None)."""
+    px = (config or {}).get('proxy', {}) or {}
+    if not px.get('enabled', False):
+        return None
+    url = px.get('socks', '') or ''
+    return url if url.startswith(('socks5://', 'socks4://')) else None
+
+
+def ssl_ctx() -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+async def open_tcp(config: Dict, host: str, port: int, timeout: float, tls: bool
+                   ) -> Tuple[asyncio.StreamReader, asyncio.StreamWriter, bool]:
+    """Ouvre une connexion TCP (via Tor/SOCKS si l'anonymat est actif, sinon
+    directe). Renvoie (reader, writer, via_tor). Fonction partagée par le mode
+    one-shot et le mode session persistante."""
+    purl = proxy_url_from(config)
+    ctx = ssl_ctx() if tls else None
+    server_hostname = host if tls else None
+    if purl:
+        # TCP brut à travers le proxy SOCKS (Tor) : pas de fuite d'IP/DNS.
+        from python_socks.async_.asyncio import Proxy
+        proxy = Proxy.from_url(purl)
+        sock = await asyncio.wait_for(
+            proxy.connect(dest_host=host, dest_port=port), timeout=timeout)
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(sock=sock, ssl=ctx, server_hostname=server_hostname),
+            timeout=timeout)
+        return reader, writer, True
+    # Connexion directe (IP réelle visible de la cible)
+    reader, writer = await asyncio.wait_for(
+        asyncio.open_connection(host, port, ssl=ctx, server_hostname=server_hostname),
+        timeout=timeout)
+    return reader, writer, False
+
+
+async def read_stream(reader: asyncio.StreamReader, timeout: float, max_bytes: int) -> bytes:
+    """Lit jusqu'à `timeout` secondes d'inactivité ou `max_bytes`."""
+    data = b''
+    try:
+        while len(data) < max_bytes:
+            chunk = await asyncio.wait_for(reader.read(2048), timeout=timeout)
+            if not chunk:
+                break
+            data += chunk
+            timeout = min(timeout, 1.2)
+    except asyncio.TimeoutError:
+        pass
+    return data
+
+
 class PortCommunicator:
     def __init__(self, config: Dict):
         self.config = config
 
-    def _proxy_url(self) -> Optional[str]:
-        px = self.config.get('proxy', {}) or {}
-        if not px.get('enabled', False):
-            return None
-        url = px.get('socks', '') or ''
-        return url if url.startswith(('socks5://', 'socks4://')) else None
-
-    @staticmethod
-    def _ssl_ctx() -> ssl.SSLContext:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
-
     async def _open(self, host: str, port: int, timeout: float, tls: bool
                     ) -> Tuple[asyncio.StreamReader, asyncio.StreamWriter, bool]:
-        """Ouvre la connexion. Renvoie (reader, writer, via_tor)."""
-        proxy_url = self._proxy_url()
-        ssl_ctx = self._ssl_ctx() if tls else None
-        server_hostname = host if tls else None
-        if proxy_url:
-            # TCP brut à travers le proxy SOCKS (Tor) : pas de fuite d'IP/DNS.
-            from python_socks.async_.asyncio import Proxy
-            proxy = Proxy.from_url(proxy_url)
-            sock = await asyncio.wait_for(
-                proxy.connect(dest_host=host, dest_port=port), timeout=timeout)
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(sock=sock, ssl=ssl_ctx, server_hostname=server_hostname),
-                timeout=timeout)
-            return reader, writer, True
-        # Connexion directe (IP réelle visible de la cible)
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=ssl_ctx, server_hostname=server_hostname),
-            timeout=timeout)
-        return reader, writer, False
+        return await open_tcp(self.config, host, port, timeout, tls)
 
     @staticmethod
     async def _read(reader: asyncio.StreamReader, timeout: float, max_bytes: int) -> bytes:
-        """Lit jusqu'à `timeout` secondes d'inactivité ou `max_bytes`."""
-        data = b''
-        try:
-            while len(data) < max_bytes:
-                chunk = await asyncio.wait_for(reader.read(2048), timeout=timeout)
-                if not chunk:
-                    break
-                data += chunk
-                # Après le premier paquet, on raccourcit l'attente (réponse reçue).
-                timeout = min(timeout, 1.2)
-        except asyncio.TimeoutError:
-            pass
-        return data
+        return await read_stream(reader, timeout, max_bytes)
 
     async def probe(self, host: str, port: int, send: Optional[bytes] = None,
                     timeout: float = 8.0, tls: bool = False, max_bytes: int = 8192) -> Dict:
