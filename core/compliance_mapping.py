@@ -148,6 +148,13 @@ _CATEGORY_THEME: Dict[str, str] = {
     'subdomain_takeover': 'app_security',
     'cors_misconfig': 'secure_coding',
     'cloud_exposure': 'network',
+    # Vulnérabilités modernes supplémentaires
+    'prototype_pollution': 'secure_coding',
+    'cache_poisoning': 'app_security',
+    'insecure_deserialization': 'secure_coding',
+    'excessive_data_exposure': 'data_leak',
+    'mass_assignment': 'privileged_access',
+    'mass_assignment_candidate': 'privileged_access',
 }
 
 _UEMOA_NOTE = {

@@ -51,6 +51,10 @@ _CONFIRMED = {
     'subdomain_takeover',      # empreinte « non réclamé » réellement renvoyée
     'cors_misconfig',          # en-tête CORS réellement observé
     'cloud_exposure',          # listing de bucket réellement renvoyé
+    'prototype_pollution',     # marqueur réapparu dans une réponse propre
+    'cache_poisoning',         # canary non clé réellement reflété
+    'excessive_data_exposure', # champs sensibles réellement lus dans la réponse
+    'mass_assignment',         # champ de test anodin réellement accepté/persisté
 }
 
 _PROBABLE = {
@@ -65,6 +69,7 @@ _PROBABLE = {
     'exposed_secret_generic',   # forte entropie (vrai secret non confirmé)
     'sensitive_comment', 'internal_endpoint',
     'broken_access_control', 'api_bola_candidate',
+    'insecure_deserialization', # surface détectée (signature), non exploitée
 }
 
 _HEURISTIC = {
@@ -72,6 +77,7 @@ _HEURISTIC = {
     'momo_none_found', 'cms_none_found', 'auth_methods_unknown', 'skipped', 'dotfile_none_found',
     'cdn_generic_proxy', 'cdn_none_found', 'cdn_domain_unresolvable',
     'jwt_expired',              # contexte (jeton expiré), pas une faille en soi
+    'mass_assignment_candidate',  # méthodes d'écriture ouvertes (à confirmer)
 }
 
 _LABELS = {
