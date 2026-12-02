@@ -502,19 +502,31 @@ class SessionLogHandler(logging.Handler):
             pass
 
 def _anonymity_gate():
-    """Garde-fou : si l'anonymat est requis (proxy activé + fail_closed) mais que le
-    proxy est injoignable, retourne un message d'erreur clair. Sinon None (scan autorisé).
-    Évite 107 échecs de modules illisibles et protège l'IP réelle."""
-    px = config.get('proxy', {})
-    if not px.get('enabled', False) or not px.get('fail_closed', True):
-        return None
-    proxy_url = px.get('socks', '') or px.get('http', '') or px.get('https', '')
-    if not proxy_url:
-        return ("Anonymat requis (proxy.enabled=true) mais aucune URL de proxy configurée. "
-                "Configurez Tor (socks5://127.0.0.1:9050) ou mettez proxy.enabled=false.")
+    """Garde-fou : selon le MODE d'anonymat actif (core/anonymity.py), si
+    l'anonymat est requis (fail_closed) mais indisponible, retourne un message
+    d'erreur clair. Sinon None (scan autorisé). Évite les fuites d'IP et les
+    107 échecs de modules illisibles."""
     import socket as _sock
     from urllib.parse import urlparse as _up
-    p = _up(proxy_url)
+    from core.anonymity import resolve as _resolve_anon
+
+    fail_closed = config.get('proxy', {}).get('fail_closed', True)
+    try:
+        spec = _resolve_anon(config)
+    except Exception as e:
+        return f"Mode d'anonymat illisible : {type(e).__name__}."
+
+    # Mode direct : l'utilisateur a explicitement choisi de ne pas s'anonymiser.
+    if spec.get('kind') == 'direct' and spec.get('mode') == 'direct':
+        return None
+    # Mode anonymisant mais mal configuré
+    if spec.get('kind') == 'direct':
+        if not fail_closed:
+            return None
+        return (spec.get('error') or "Anonymat requis mais indisponible.") + \
+               " Corrigez le mode (kra anon mode ...) ou désactivez fail_closed."
+    if not fail_closed:
+        return None
 
     def _reachable(host, port):
         try:
@@ -523,15 +535,24 @@ def _anonymity_gate():
         except Exception:
             return False
 
-    # Sonde le port configuré + auto-détection Tor (9050 service / 9150 Tor Browser)
-    candidates = [p.port] + [pt for pt in (9050, 9150) if pt != p.port] \
-        if p.hostname in ('127.0.0.1', 'localhost', '::1') else [p.port]
-    if any(_reachable(p.hostname, c) for c in candidates):
-        return None  # proxy joignable → scan autorisé
-    return (f"Anonymat requis mais aucun proxy Tor ne répond ({p.hostname}:{p.port}). "
-            f"Lancez Tor (service tor port 9050, ou Tor Browser port 9150) puis « kra anon » "
-            f"pour vérifier — ou mettez proxy.fail_closed=false / proxy.enabled=false pour "
-            f"scanner sans anonymat.")
+    # Point d'entrée à sonder : hôte:port du proxy unique, ou 1er maillon de la chaîne
+    if spec.get('kind') == 'chain':
+        p = _up(spec['urls'][0])
+        host, port = p.hostname, p.port
+    else:
+        host, port = spec.get('host'), spec.get('port')
+    if not host or not port:
+        return "Mode d'anonymat mal configuré (hôte/port du proxy manquant)."
+
+    # Auto-détection Tor (9050 service / 9150 Tor Browser)
+    candidates = [port]
+    if spec.get('tor') and host in ('127.0.0.1', 'localhost', '::1'):
+        candidates += [pt for pt in (9050, 9150) if pt != port]
+    if any(_reachable(host, c) for c in candidates):
+        return None
+    return (f"Anonymat requis ({spec.get('label', '?')}) mais le proxy ne répond pas "
+            f"({host}:{port}). Démarrez-le, basculez de mode (« kra anon mode ... »), "
+            f"ou désactivez fail_closed pour scanner sans anonymat.")
 
 
 def _run_scan_in_background(session: ScanSession, coroutine_factory):

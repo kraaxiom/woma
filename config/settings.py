@@ -89,6 +89,28 @@ def load_config(config_path: str = None) -> Dict[str, Any]:
                 "always_use": False
             }
         },
+        # Mode d'anonymat sélectionnable (voir core/anonymity.py).
+        #   tor    : réseau Tor (défaut) — pays de sortie + rotation possibles ;
+        #   proxy  : un proxy SOCKS5/HTTP fourni par l'utilisateur (VPS, commercial) ;
+        #   ssh    : tunnel SSH dynamique vers SON serveur (sortie = IP du serveur) ;
+        #   chain  : cascade de plusieurs proxys, ou rotation d'un pool par requête ;
+        #   direct : aucune anonymisation (IP réelle exposée).
+        # Rétro-compatible : si absent, le mode est déduit de proxy.enabled/socks.
+        "anonymity": {
+            "mode": "tor",
+            "exit_country": "",        # code ISO (ex. "FR") pour Tor et la cohérence pays
+            "rotate_per_scan": False,  # Tor : nouveau circuit avant chaque scan
+            "coherence": True,         # aligner langue/fuseau/GPS sur le pays de sortie
+            "ssh": {                   # mode "ssh" : tunnel dynamique vers VOTRE serveur
+                "host": "", "port": 22, "username": "",
+                "key_path": "", "password": "",  # password lu depuis le .env en prod
+                "local_port": 0        # 0 = port local automatique
+            },
+            "chain": {                 # mode "chain"
+                "urls": [],            # ["socks5://h1:p1", "http://h2:p2", ...]
+                "strategy": "cascade"  # "cascade" (toutes en série) ou "rotate" (une par requête)
+            }
+        },
         "network": {
             "source_ip": "auto",
             "spoof_ip": False,  # Désactiver le spoofing par défaut sur Windows

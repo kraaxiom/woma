@@ -106,39 +106,6 @@ class SecureHTTPClient:
             extra['Cookie'] = self._auth_cookies
         return extra
 
-    def _resolve_proxy(self):
-        """Retourne (ProxyType, host, port, url) depuis la config, ou None.
-        Pour un proxy Tor local, auto-détecte le port qui écoute (9050 service, 9150 Tor Browser)."""
-        px = self.config.get('proxy', {})
-        if not px.get('enabled', False):
-            return None
-        proxy_url = px.get('socks', '') or px.get('http', '') or px.get('https', '')
-        if not proxy_url:
-            return None
-        from urllib.parse import urlparse
-        parsed = urlparse(proxy_url)
-        if not parsed.hostname or not parsed.port:
-            return None
-        if 'socks5' in proxy_url:
-            ptype = ProxyType.SOCKS5
-        elif 'socks4' in proxy_url:
-            ptype = ProxyType.SOCKS4
-        else:
-            ptype = ProxyType.HTTP
-
-        host, port = parsed.hostname, parsed.port
-        # Auto-détection Tor : si le port configuré est injoignable en local,
-        # essayer les autres ports Tor connus (Tor Browser=9150 vs service=9050).
-        is_local = host in ('127.0.0.1', 'localhost', '::1')
-        if is_local and ptype == ProxyType.SOCKS5 and not self._proxy_reachable(host, port, 1.5):
-            for alt in self._TOR_PORTS:
-                if alt != port and self._proxy_reachable(host, alt, 1.5):
-                    self.logger.info(f"🧅 Tor auto-détecté sur le port {alt} (config: {port})")
-                    port = alt
-                    proxy_url = f"socks5://{host}:{port}"
-                    break
-        return (ptype, host, port, proxy_url)
-
     def _proxy_reachable(self, host: str, port: int, timeout: float = 3.0) -> bool:
         """Teste rapidement si le proxy (Tor…) écoute réellement."""
         try:
@@ -147,50 +114,101 @@ class SecureHTTPClient:
         except Exception:
             return False
 
-    async def _create_connector(self) -> aiohttp.TCPConnector:
-        """
-        Crée le connector. Politique d'anonymat :
-        - proxy activé + joignable → tout passe par le proxy (anonymisé) ;
-        - proxy activé + injoignable + fail_closed → ERREUR (on ne fuite jamais l'IP) ;
-        - proxy activé + injoignable sans fail_closed → avertissement fort + direct ;
-        - proxy désactivé → direct (avertissement : NON anonyme).
-        """
-        px = self.config.get('proxy', {})
-        resolved = self._resolve_proxy()
-        fail_closed = px.get('fail_closed', True)
+    def _resolve_proxy(self):
+        """Compatibilité : (ProxyType, host, port, url) du proxy unique effectif,
+        ou None (mode direct / chaîne). S'appuie sur core/anonymity.py."""
+        try:
+            from core.anonymity import resolve as _resolve_anon
+            spec = _resolve_anon(self.config)
+            if spec.get('kind') == 'single' and spec.get('host'):
+                return (spec['ptype'], spec['host'], spec['port'], spec.get('url', ''))
+        except Exception:
+            pass
+        return None
 
-        if px.get('enabled', False):
-            if resolved is None:
-                msg = ("Proxy activé mais aucune URL valide (proxy.socks/http). "
-                       "Configurez Tor (socks5://127.0.0.1:9050) ou désactivez proxy.enabled.")
-                if fail_closed:
-                    raise AnonymityError(msg)
-                self.logger.warning(f"⚠️ ANONYMAT NON GARANTI : {msg}")
-            else:
-                ptype, host, port, url = resolved
-                if self._proxy_reachable(host, port):
-                    self.proxy_active = True
-                    self._proxy_endpoint = (ptype.name, host, port)
-                    self.logger.info(f"✅ Trafic anonymisé via {ptype.name}://{host}:{port}")
-                    return ProxyConnector(
-                        proxy_type=ptype, host=host, port=port,
-                        rdns=True,  # résolution DNS côté proxy (pas de fuite DNS)
-                        ssl=self._create_ssl_context()
-                    )
-                msg = (f"Proxy {ptype.name}://{host}:{port} INJOIGNABLE. "
-                       f"Lancez Tor/le proxy, ou désactivez proxy.enabled.")
-                if fail_closed:
-                    raise AnonymityError(msg)
-                self.logger.warning(f"⚠️ ANONYMAT NON GARANTI (fail-closed off) : {msg}")
-        else:
-            self.logger.warning("⚠️ Proxy désactivé — vos requêtes NE SONT PAS anonymes (IP réelle exposée).")
-
-        self.proxy_active = False
+    def _direct_connector(self) -> aiohttp.TCPConnector:
+        """Connexion directe (IP réelle visible). Utilisé en mode direct ou en
+        repli explicite quand le fail-closed est désactivé."""
         return aiohttp.TCPConnector(
             ssl=self._create_ssl_context(),
             ttl_dns_cache=300,
             force_close=True,
-            enable_cleanup_closed=True
+            enable_cleanup_closed=True,
+        )
+
+    async def _create_connector(self) -> aiohttp.TCPConnector:
+        """
+        Crée le connector selon le MODE d'anonymat actif (core/anonymity.py) :
+        tor / proxy / ssh / chain / direct. Politique inchangée :
+        - mode anonymisant + joignable → tout passe par le proxy (anonymisé) ;
+        - mode anonymisant mais indisponible + fail_closed → ERREUR (jamais de fuite d'IP) ;
+        - idem sans fail_closed → avertissement fort + direct ;
+        - mode direct → direct (avertissement : NON anonyme).
+        """
+        from core.anonymity import resolve as _resolve_anon
+        spec = _resolve_anon(self.config)
+        self._anon_spec = spec
+        fail_closed = self.config.get('proxy', {}).get('fail_closed', True)
+        ssl_ctx = self._create_ssl_context()
+
+        # Mode direct explicitement demandé
+        if spec['kind'] == 'direct' and spec.get('mode') == 'direct':
+            self.logger.warning("⚠️ Mode direct — vos requêtes NE SONT PAS anonymes (IP réelle exposée).")
+            self.proxy_active = False
+            return self._direct_connector()
+
+        # Mode censé anonymiser mais mal configuré/indisponible
+        if spec['kind'] == 'direct':
+            msg = spec.get('error') or "Anonymat indisponible."
+            if fail_closed:
+                raise AnonymityError(msg)
+            self.logger.warning(f"⚠️ ANONYMAT NON GARANTI (fail-closed off) : {msg}")
+            self.proxy_active = False
+            return self._direct_connector()
+
+        # Chaîne de proxys (cascade)
+        if spec['kind'] == 'chain':
+            from aiohttp_socks import ChainProxyConnector
+            first = urlparse(spec['urls'][0])
+            if first.hostname and first.port and not self._proxy_reachable(first.hostname, first.port):
+                msg = f"Premier proxy de la chaîne injoignable ({first.hostname}:{first.port})."
+                if fail_closed:
+                    raise AnonymityError(msg)
+                self.logger.warning(f"⚠️ ANONYMAT NON GARANTI (fail-closed off) : {msg}")
+                self.proxy_active = False
+                return self._direct_connector()
+            self.proxy_active = True
+            self._proxy_endpoint = ('CHAIN', first.hostname, first.port)
+            self.logger.info(f"✅ Trafic anonymisé via {spec['label']}")
+            # rdns est géré par maillon (ProxyInfo) — from_urls l'active par défaut ;
+            # on ne passe que les kwargs du TCPConnector (ssl).
+            return ChainProxyConnector.from_urls(spec['urls'], ssl=ssl_ctx)
+
+        # Proxy unique (tor / proxy / ssh / rotation)
+        ptype, host, port = spec['ptype'], spec['host'], spec['port']
+        # Auto-détection Tor : si le port configuré est injoignable en local,
+        # essayer les autres ports Tor connus (service=9050 vs Tor Browser=9150).
+        if spec.get('tor') and host in ('127.0.0.1', 'localhost', '::1') \
+                and ptype == ProxyType.SOCKS5 and not self._proxy_reachable(host, port, 1.5):
+            for alt in self._TOR_PORTS:
+                if alt != port and self._proxy_reachable(host, alt, 1.5):
+                    self.logger.info(f"🧅 Tor auto-détecté sur le port {alt} (config: {port})")
+                    port = alt
+                    break
+        if not self._proxy_reachable(host, port):
+            msg = f"{spec['label']} INJOIGNABLE ({host}:{port}). Démarrez-le, ou basculez de mode."
+            if fail_closed:
+                raise AnonymityError(msg)
+            self.logger.warning(f"⚠️ ANONYMAT NON GARANTI (fail-closed off) : {msg}")
+            self.proxy_active = False
+            return self._direct_connector()
+        self.proxy_active = True
+        self._proxy_endpoint = (ptype.name, host, port)
+        self.logger.info(f"✅ Trafic anonymisé via {spec['label']} ({ptype.name}://{host}:{port})")
+        return ProxyConnector(
+            proxy_type=ptype, host=host, port=port,
+            username=(spec.get('username') or None), password=(spec.get('password') or None),
+            rdns=True, ssl=ssl_ctx,
         )
 
     def _create_ssl_context(self) -> ssl.SSLContext:
