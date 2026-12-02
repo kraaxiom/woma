@@ -690,6 +690,32 @@ async def _run_advanced_audit(target: str, host: str) -> list:
         _collect(await TakeoverScanner(config).scan([host]))
     except Exception as e:
         logger.debug(f"[adv] takeover: {type(e).__name__}")
+    # 7) Pollution de prototype
+    try:
+        from core.proto_pollution import ProtoPollutionScanner
+        _collect(await ProtoPollutionScanner(config).scan(target))
+    except Exception as e:
+        logger.debug(f"[adv] proto: {type(e).__name__}")
+    # 8) Empoisonnement de cache
+    try:
+        from core.cache_poisoning import CachePoisoningScanner
+        _collect(await CachePoisoningScanner(config).scan(target))
+    except Exception as e:
+        logger.debug(f"[adv] cache: {type(e).__name__}")
+    # 9) Surface de désérialisation
+    try:
+        from core.deserialization import DeserializationScanner
+        _collect(await DeserializationScanner(config).scan(target))
+    except Exception as e:
+        logger.debug(f"[adv] deser: {type(e).__name__}")
+    # 10) Exposition excessive de données / mass assignment (lecture seule)
+    try:
+        from core.mass_assignment import MassAssignmentScanner
+        res_ma = await MassAssignmentScanner(config).scan(target, write_probe=False)
+        if 'error' not in res_ma:
+            _collect(res_ma)
+    except Exception as e:
+        logger.debug(f"[adv] massassign: {type(e).__name__}")
 
     return findings
 
@@ -3325,6 +3351,97 @@ async def api_port_comm():
         return jsonify({'error': f'Connexion impossible : {type(e).__name__}'}), 502
     result['host'] = host
     result['port'] = port
+    return jsonify(result)
+
+
+# ====================================================================== #
+#  Vulnérabilités modernes supplémentaires (détection, non destructif)
+# ====================================================================== #
+def _simple_url_scan(request_obj, scanner_factory, err_label):
+    """Fabrique commune : lit une url, lance un scanner, renvoie les constats."""
+    data = request_obj.json or {}
+    url = (data.get('url') or '').strip()
+    if not url:
+        return None, (jsonify({'error': 'url requise.'}), 400)
+    return (url, data), None
+
+
+@app.route('/api/proto-pollution', methods=['POST'])
+async def api_proto_pollution():
+    """Détection de pollution de prototype. Voir core/proto_pollution.py."""
+    from core.proto_pollution import ProtoPollutionScanner
+    parsed, err = _simple_url_scan(request, None, 'proto')
+    if err:
+        return err
+    url, _ = parsed
+    try:
+        result = await ProtoPollutionScanner(config).scan(url)
+    except Exception as e:
+        logger.warning(f"proto-pollution : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/cache-poisoning', methods=['POST'])
+async def api_cache_poisoning():
+    """Détection d'empoisonnement de cache web. Voir core/cache_poisoning.py."""
+    from core.cache_poisoning import CachePoisoningScanner
+    parsed, err = _simple_url_scan(request, None, 'cache')
+    if err:
+        return err
+    url, _ = parsed
+    try:
+        result = await CachePoisoningScanner(config).scan(url)
+    except Exception as e:
+        logger.warning(f"cache-poisoning : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/deserialization', methods=['POST'])
+async def api_deserialization():
+    """Détection de surface de désérialisation (sans exploitation). Voir core/deserialization.py."""
+    from core.deserialization import DeserializationScanner
+    parsed, err = _simple_url_scan(request, None, 'deser')
+    if err:
+        return err
+    url, _ = parsed
+    try:
+        result = await DeserializationScanner(config).scan(url)
+    except Exception as e:
+        logger.warning(f"deserialization : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/mass-assignment', methods=['POST'])
+async def api_mass_assignment():
+    """Exposition excessive de données + mass assignment. La sonde d'écriture
+    (write=true) n'est faite que sur demande explicite. Voir core/mass_assignment.py."""
+    from core.mass_assignment import MassAssignmentScanner
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'url requise.'}), 400
+    write_probe = bool(data.get('write'))
+    method = (data.get('method') or 'PUT').upper()
+    try:
+        result = await MassAssignmentScanner(config).scan(url, method=method, write_probe=write_probe)
+    except Exception as e:
+        logger.warning(f"mass-assignment : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
     return jsonify(result)
 
 

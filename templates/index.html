@@ -1702,6 +1702,22 @@ window.Terminal.prototype.exec = async function(raw){
         await self.portComm(input);
         return;
     }
+    if(c === "protopollution" || c === "pp"){
+        await self.advScan(input, /^\s*kra\s+(protopollution|pp)\s*/i, '/api/proto-pollution', 'POLLUTION DE PROTOTYPE', 'pp');
+        return;
+    }
+    if(c === "cachepoison" || c === "wcp"){
+        await self.advScan(input, /^\s*kra\s+(cachepoison|wcp)\s*/i, '/api/cache-poisoning', 'EMPOISONNEMENT DE CACHE', 'wcp');
+        return;
+    }
+    if(c === "deser"){
+        await self.advScan(input, /^\s*kra\s+deser\s*/i, '/api/deserialization', 'SURFACE DE DÉSÉRIALISATION', 'deser');
+        return;
+    }
+    if(c === "massassign" || c === "mass"){
+        await self.massAssign(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1905,6 +1921,10 @@ window.Terminal.prototype.showHelp = function(){
         ["  monitor <cible>                Surveillance de surface    ","white"],
         ["  evidence <url>                 Preuve HAR + curl rejouable","white"],
         ["  connect <hote> <port>          Dialoguer avec un port ouvert","white"],
+        ["  pp <url>                       Pollution de prototype      ","white"],
+        ["  wcp <url>                      Empoisonnement de cache web ","white"],
+        ["  deser <url>                    Surface de deserialisation  ","white"],
+        ["  massassign <url> [--write]     Mass assignment / exposition","white"],
         ["","green"],
         [" FAMILLES :                                                ","cyan",true],
         ["  info-*    Information Gathering (10 tests)               ","white"],
@@ -3176,6 +3196,63 @@ window.Terminal.prototype.apiEvidence = async function(input){
             var nb = ((res.har||{}).log||{}).entries ? res.har.log.entries.length : 0;
             self.addLine('<span class="cgr">Preuve HAR générée ('+nb+' entrée). Secrets masqués par défaut.</span>');
         }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== SCANNER AVANCÉ GÉNÉRIQUE (url -> findings) =====
+window.Terminal.prototype.advScan = async function(input, cmdRe, endpoint, title, source){
+    var self = this;
+    var cmd = String(input).trim().split(/\s+/)[1] || '';
+    var url = String(input).replace(cmdRe, '').trim().split(/\s+/)[0];
+    if(!url){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra '+window.esc(cmd)+' &lt;url&gt;</span>');
+        self.addLine('<span class="cgr">'+window.esc(title)+' — détection non destructive.</span>');
+        self.addLine(''); return;
+    }
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> '+window.esc(title)+'</span>  →  <span class="cc">'+window.esc(url)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Analyse...");
+    try {
+        var res = await fetch(endpoint, {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: url})
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else { self.renderFindings(res.vulnerabilities, source); }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== MASS ASSIGNMENT / EXPOSITION DE DONNÉES (kra massassign) =====
+window.Terminal.prototype.massAssign = async function(input){
+    var self = this;
+    var toks = String(input).replace(/^\s*kra\s+(massassign|mass)\s*/i, '').trim().split(/\s+/).filter(Boolean);
+    var url = null, payload = {};
+    for(var i=0;i<toks.length;i++){
+        var t = toks[i];
+        if(t === '--write'){ payload.write = true; }
+        else if(t.indexOf('--method=') === 0){ payload.method = t.split('=')[1]; }
+        else if(t.indexOf('--') !== 0 && !url){ url = t; }
+    }
+    if(!url){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra massassign &lt;url&gt; [--write] [--method=PUT]</span>');
+        self.addLine('<span class="cgr">Par défaut : lecture seule (exposition de données + candidat). --write = sonde d\'écriture anodine.</span>');
+        self.addLine('<span class="cgr">Astuce : activez une session avec « kra auth » pour auditer un objet protégé.</span>');
+        self.addLine(''); return;
+    }
+    payload.url = url;
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> MASS ASSIGNMENT / EXPOSITION DE DONNÉES</span>  →  <span class="cc">'+window.esc(url)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    if(payload.write) self.addLine('<span class="cy">Mode écriture : sonde anodine (champ de test inoffensif).</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Analyse...");
+    try {
+        var res = await fetch('/api/mass-assignment', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else { self.renderFindings(res.vulnerabilities, 'massassign'); }
     } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
     self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
 };
