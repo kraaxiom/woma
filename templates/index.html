@@ -507,8 +507,8 @@ input:focus,select:focus{border-color:var(--green3)}
 
 <div id="statusbar">
  <div class="sb-item"><span class="sb-dot g"></span> Connecte</div>
- <div class="sb-item">WOMA v1.0</div>
- <div class="sb-item" id="sb-families">91 familles</div>
+ <div class="sb-item">WOMA v1.1.0</div>
+ <div class="sb-item" id="sb-families">12 familles · 107 modules</div>
  <div class="sb-item" id="sb-status">Pret</div>
  <div class="sb-right">
   <div class="sb-item" id="sb-scan-info"></div>
@@ -559,7 +559,7 @@ window.API_BASE = window.location.origin;
 // Spinner animation characters
 window.SPIN = ["|", "/", "-", "\\", "|", "/", "-", "\\"];
 
-// Complete OWASP WSTG v4.2 families - 91 tests
+// Familles OWASP WSTG v4.2 : 12 familles, 107 modules
 window.FAMILIES = {
  info: {name: "Information Gathering", count: 10},
  conf: {name: "Configuration & Deployment", count: 12},
@@ -1540,7 +1540,7 @@ window.Terminal.prototype.exec = async function(raw){
     if(c === "report"){ await self.genReport(target); return; }
     if(c === "report-verify"){ await self.reportVerify(nonopts[0]); return; }
     if(c === "version"){
-        self.addLine('<span class="cg b">WOMA</span> <span class="cgr">v1.0.0 - 91 familles - 274 commandes</span>');
+        self.addLine('<span class="cg b">WOMA</span> <span class="cgr">v1.1.0 - 12 familles - 107 modules OWASP WSTG</span>');
         self.addLine("");
         return;
     }
@@ -1892,8 +1892,8 @@ window.Terminal.prototype.showBanner = async function(){
         await window.sleep(30);
     }
     self.addLine("");
-    self.addLine('<span class="cg b">[OK]</span> <span class="cw">91 familles de tests OWASP WSTG</span>');
-    self.addLine('<span class="cg b">[OK]</span> <span class="cw">274 commandes uniques</span>');
+    self.addLine('<span class="cg b">[OK]</span> <span class="cw">107 modules de tests OWASP WSTG (12 familles)</span>');
+    self.addLine('<span class="cg b">[OK]</span> <span class="cw">Audit avance : API, cles SSH, depots GitHub, anonymat multi-modes</span>');
     self.addLine('<span class="cc b">[*]</span>  <span class="cw">Interface graphique Zenmap integree</span>');
     self.addLine("");
     self.addLine('<span class="cgr">Tapez</span> <span class="cc">"kra --help"</span> <span class="cgr">pour aide |</span> <span class="cc">"kra interactive"</span> <span class="cgr">pour mode interactif</span>');
@@ -2200,7 +2200,7 @@ window.Terminal.prototype.showInteractive = function(){
         ["              WOMA MODE INTERACTIF                        ","cg b"],
         ["=========================================================","cg2"],
         [" [1] Scan rapide                                          ","cw"],
-        [" [2] Scan complet (91 familles)                           ","cw"],
+        [" [2] Scan complet (107 modules)                           ","cw"],
         [" [3] Resultats precedents                                 ","cw"],
         [" [4] Configuration                                        ","cw"],
         [" [5] Generer un rapport                                   ","cw"],
@@ -6408,10 +6408,10 @@ window.Terminal.prototype.neofetch = function(){
         '<span class="cg b">    ## ## </span>    <span class="cg b">kra</span><span class="cw">@</span><span class="cg b">woma</span>',
         '<span class="cg b">    ## ## </span>    <span class="cgr">-------------</span>',
         '<span class="cg b">    #####</span>    <span class="cc b">OS:</span> <span class="cw">WOMA Linux</span>',
-        '<span class="cg b">    ## ## </span>    <span class="cc b">Version:</span> <span class="cw">1.0.0</span>',
+        '<span class="cg b">    ## ## </span>    <span class="cc b">Version:</span> <span class="cw">1.1.0</span>',
         '<span class="cg b">    ## ## </span>    <span class="cc b">Shell:</span> <span class="cw">woma-bash</span>',
-        '                  <span class="cc b">Familles:</span> <span class="cw">91</span>',
-        '                  <span class="cc b">Commandes:</span> <span class="cw">274</span>',
+        '                  <span class="cc b">Familles:</span> <span class="cw">12</span>',
+        '                  <span class="cc b">Modules:</span> <span class="cw">107</span>',
         '',
         '                  <span class="cr">###</span><span class="cg">###</span><span class="cy">###</span><span class="cb">###</span><span class="cm">###</span><span class="cc">###</span>'
     ];

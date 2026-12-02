@@ -3826,7 +3826,7 @@ def api_commands():
     """Liste toutes les commandes disponibles"""
     return jsonify({
         "commands": {
-            "run": "Scan complet (91 familles)",
+            "run": "Scan complet (107 modules, 12 familles)",
             "scan": "Scan rapide",
             "graph": "Mode graphique",
             "topology": "Topologie réseau",
