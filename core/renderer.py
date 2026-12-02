@@ -29,9 +29,12 @@ from utils.logger import get_logger
 class RenderEngine:
     """Rendu headless + capture réseau via Playwright/Chromium."""
 
-    def __init__(self, user_agent: Optional[str] = None, logger=None):
+    def __init__(self, user_agent: Optional[str] = None, logger=None, identity: Optional[dict] = None):
         self.user_agent = user_agent
         self.logger = logger or get_logger().getChild('Render')
+        # Identité de rendu cohérente (geolocation/locale/timezone_id) — voir
+        # core/geo_coherence.render_identity(config). None = comportement par défaut.
+        self.identity = identity or {}
 
     @staticmethod
     def available() -> bool:
@@ -76,6 +79,16 @@ class RenderEngine:
                 ctx_args = {'ignore_https_errors': True}
                 if self.user_agent:
                     ctx_args['user_agent'] = self.user_agent
+                # Cohérence d'identité par pays : géolocalisation, fuseau, locale
+                # (alignés sur l'IP de sortie). Sans fuite : tout est local au contexte.
+                ident = self.identity or {}
+                if ident.get('geolocation'):
+                    ctx_args['geolocation'] = ident['geolocation']
+                    ctx_args['permissions'] = ['geolocation']
+                if ident.get('timezone_id'):
+                    ctx_args['timezone_id'] = ident['timezone_id']
+                if ident.get('locale'):
+                    ctx_args['locale'] = ident['locale']
                 context = await browser.new_context(**ctx_args)
 
                 sem = asyncio.Semaphore(4)   # 4 pages en parallèle max

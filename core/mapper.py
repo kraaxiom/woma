@@ -752,11 +752,17 @@ class SiteMapper:
             try:
                 from core.renderer import RenderEngine
                 ua = None
+                ident = {}
                 try:
                     ua = self.http.anonymizer.get_headers().get('User-Agent')
                 except Exception:
                     pass
-                renderer = RenderEngine(ua, self.logger.getChild('render'))
+                try:
+                    from core.geo_coherence import render_identity
+                    ident = render_identity(getattr(self.http, 'config', {}) or {})
+                except Exception:
+                    ident = {}
+                renderer = RenderEngine(ua, self.logger.getChild('render'), identity=ident)
                 route_urls = [self.base] + [urljoin(self.base, p)
                                             for p in sorted(d for d in self.paths
                                                              if d.endswith('/') and d.startswith(self.scope))]
