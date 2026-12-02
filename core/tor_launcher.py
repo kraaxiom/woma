@@ -24,6 +24,7 @@ from config.paths import RESOURCE_DIR, DATA_DIR, LOGS_DIR
 
 TOR_HOST = '127.0.0.1'
 TOR_SOCKS_PORT = 9050
+TOR_CONTROL_PORT = 9051          # port de contrôle (pays de sortie, rotation de circuit)
 KNOWN_TOR_PORTS = (9050, 9150)   # service Tor / Tor Browser
 
 
@@ -74,11 +75,18 @@ class TorLauncher:
             '--ignore-missing-torrc',
             '--DataDirectory', str(tor_data),
             '--SocksPort', f'{TOR_HOST}:{TOR_SOCKS_PORT}',
+            # Port de contrôle (authentifié par cookie) : permet à WOMA de choisir
+            # le pays de sortie et de renouveler le circuit. Lié à 127.0.0.1 et
+            # protégé par cookie d'authentification (lecture locale uniquement).
+            '--ControlPort', f'{TOR_HOST}:{TOR_CONTROL_PORT}',
+            '--CookieAuthentication', '1',
             '--ClientOnly', '1',
             '--AvoidDiskWrites', '1',
             '--Log', 'notice stdout',
             '--__OwningControllerProcess', str(os.getpid()),
         ]
+        # Chemin du cookie d'authentification du port de contrôle (pour tor_control.py)
+        self.control_cookie = str(tor_data / 'control_auth_cookie')
         # Pas de fenêtre console supplémentaire sous Windows
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
         try:
