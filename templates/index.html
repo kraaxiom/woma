@@ -1729,6 +1729,14 @@ window.Terminal.prototype.exec = async function(raw){
         await self.massAssign(input);
         return;
     }
+    if(c === "sshkeys" || c === "sshk" || c === "keys"){
+        await self.advScan(input, /^\s*kra\s+(sshkeys|sshk|keys)\s*/i, '/api/ssh-keys', 'CLÉS SSH EXPOSÉES', 'sshkeys');
+        return;
+    }
+    if(c === "github" || c === "gh" || c === "repo"){
+        await self.githubAudit(input);
+        return;
+    }
     if(c === "cleanup" || c === "clean" || c === "wipe"){
         await self.cleanup(nonopts, opts);
         return;
@@ -1939,6 +1947,8 @@ window.Terminal.prototype.showHelp = function(){
         ["  wcp <url>                      Empoisonnement de cache web ","white"],
         ["  deser <url>                    Surface de deserialisation  ","white"],
         ["  massassign <url> [--write]     Mass assignment / exposition","white"],
+        ["  sshkeys <url>                  Cles SSH privees exposees    ","white"],
+        ["  github <owner/repo> [--token=] Audit d'un depot GitHub      ","white"],
         ["","green"],
         [" FAMILLES :                                                ","cyan",true],
         ["  info-*    Information Gathering (10 tests)               ","white"],
@@ -3267,6 +3277,43 @@ window.Terminal.prototype.massAssign = async function(input){
         }).then(function(r){ return r.json(); });
         if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
         else { self.renderFindings(res.vulnerabilities, 'massassign'); }
+    } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
+    self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
+};
+
+// ===== AUDIT D'UN DÉPÔT GITHUB (kra github) =====
+window.Terminal.prototype.githubAudit = async function(input){
+    var self = this;
+    var toks = String(input).replace(/^\s*kra\s+(github|gh|repo)\s*/i, '').trim().split(/\s+/).filter(Boolean);
+    var repo = null, payload = {};
+    for(var i=0;i<toks.length;i++){
+        var t = toks[i];
+        if(t === '--no-history'){ payload.history = false; }
+        else if(t.indexOf('--token=') === 0){ payload.token = t.substring('--token='.length); }
+        else if(t.indexOf('--') !== 0 && !repo){ repo = t; }
+    }
+    if(!repo){
+        self.addLine('<span class="cr b">[X]</span> <span class="cr">Usage : kra github &lt;owner/repo | URL&gt; [--token=PAT] [--no-history]</span>');
+        self.addLine('<span class="cgr">Dépôt public : audit direct. Dépôt privé : jeton via --token=… ou GITHUB_TOKEN (.env).</span>');
+        self.addLine('<span class="cgr">Recherche : secrets exposés, fichiers sensibles, motifs de code à risque, secrets dans l\'historique.</span>');
+        self.addLine(''); return;
+    }
+    payload.repo = repo;
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    self.addLine('<span class="cc b"> AUDIT DÉPÔT GITHUB</span>  →  <span class="cc">'+window.esc(repo)+'</span>');
+    self.addLine('<span class="cg2">──────────────────────────────────────────────────</span>');
+    if(payload.token) self.addLine('<span class="cy">Mode privé : jeton d\'accès fourni (jamais affiché ni journalisé).</span>');
+    self.addLine('<span class="cgr">Clonage et analyse en cours (peut prendre un moment)…</span>');
+    self.busy = true; window.showGlobalProgress(true); window.setSBStatus("Audit dépôt...");
+    try {
+        var res = await fetch('/api/github-audit', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+        }).then(function(r){ return r.json(); });
+        if(res.error){ self.addLine('<span class="cr b">[X] ' + window.esc(res.error) + '</span>'); }
+        else {
+            self.addLine('<span class="cgr">Dépôt '+window.esc(res.repo)+' — '+(res.private?'privé':'public')+' — '+(res.files_scanned||0)+' fichiers analysés'+(res.history_scanned?' + historique':'')+'.</span>');
+            self.renderFindings(res.vulnerabilities, 'github');
+        }
     } catch(e){ self.addLine('<span class="cr b">[X] Erreur : '+window.esc(e.message)+'</span>'); }
     self.addLine(''); self.busy = false; window.showGlobalProgress(false); window.setSBStatus("Pret");
 };

@@ -737,6 +737,12 @@ async def _run_advanced_audit(target: str, host: str) -> list:
             _collect(res_ma)
     except Exception as e:
         logger.debug(f"[adv] massassign: {type(e).__name__}")
+    # 11) Clés SSH privées exposées via le web (détection, non intrusif)
+    try:
+        from core.ssh_key_hunter import SSHKeyHunter
+        _collect(await SSHKeyHunter(config).hunt(target))
+    except Exception as e:
+        logger.debug(f"[adv] sshkeys: {type(e).__name__}")
 
     return findings
 
@@ -3614,6 +3620,49 @@ async def api_mass_assignment():
     except Exception as e:
         logger.warning(f"mass-assignment : erreur {type(e).__name__}")
         return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/ssh-keys', methods=['POST'])
+async def api_ssh_keys():
+    """Chasse aux clés SSH privées exposées via le web (détection non intrusive,
+    aucune connexion SSH tentée). Voir core/ssh_key_hunter.py."""
+    from core.ssh_key_hunter import SSHKeyHunter
+    data = request.json or {}
+    url = (data.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'url requise.'}), 400
+    try:
+        result = await SSHKeyHunter(config).hunt(url)
+    except Exception as e:
+        logger.warning(f"ssh-keys : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    if 'error' in result:
+        return jsonify(result), 400
+    result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
+    return jsonify(result)
+
+
+@app.route('/api/github-audit', methods=['POST'])
+async def api_github_audit():
+    """Audit de sécurité d'un dépôt GitHub (public ou privé). Le jeton PAT n'est
+    jamais journalisé ni renvoyé. Voir core/github_audit.py."""
+    from core.github_audit import GitHubAuditor
+    data = request.json or {}
+    repo = (data.get('repo') or '').strip()
+    if not repo:
+        return jsonify({'error': 'repo requis (owner/repo ou URL GitHub).'}), 400
+    token = data.get('token') or None
+    history = data.get('history', True)
+    try:
+        result = await GitHubAuditor(config).audit(repo, token=token, history=bool(history))
+    except Exception as e:
+        logger.warning(f"github-audit : erreur {type(e).__name__}")
+        return jsonify({'error': f'Analyse impossible : {type(e).__name__}'}), 502
+    # Ne jamais renvoyer le jeton, même si le client l'a transmis.
     if 'error' in result:
         return jsonify(result), 400
     result['vulnerabilities'] = [v.to_dict() for v in result.get('vulnerabilities', [])]
